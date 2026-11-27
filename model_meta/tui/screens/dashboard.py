@@ -239,7 +239,7 @@ class DashboardScreen(Layout):
             else ("—", "—")
         )
         self.query_one("#total-models", Static).update(
-            Content.from_markup("[$secondary]$total[/]", total=total)
+            Content.from_markup("[$primary]$total[/]", total=total)
         )
         self.query_one("#linked-models", Static).update(
             Content.from_markup("[$secondary]$linked[/]", linked=linked)

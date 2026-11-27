@@ -45,9 +45,7 @@ class _SplitRow(Visual):
     def __init__(self, left: Content, detail: str, focused: bool = False):
         self._left = left
         self._detail = detail
-        self._right = Content.styled(
-            f"({detail})", "$secondary" if focused else "$accent"
-        )
+        self._right = Content.styled(f"({detail})", "$secondary")
 
     def focused(self, focused: bool) -> "_SplitRow":
         return _SplitRow(self._left, self._detail, focused)
