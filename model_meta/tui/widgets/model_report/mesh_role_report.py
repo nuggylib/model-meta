@@ -105,9 +105,11 @@ class MeshRoleReport(VerticalGroup):
             role_spec = self._mesh_roles_spec[role]
             is_missing_meshes: bool = len(role_result.meshes) < role_spec.count
             if is_missing_meshes:
+                missing_count: int = role_spec.count - len(role_result.meshes)
                 missing_mesh_issues.append(
                     Content.from_markup(
-                        "[b $warning]Missing meshes for [$primary]$role[/]. Evaluation incomplete.[/]",
+                        "[b $warning]Missing [$error]$count[/] mesh(es) for [$primary]$role[/]; Cannot complete evaluation.[/]",
+                        count=missing_count,
                         role=role,
                     )
                 )
