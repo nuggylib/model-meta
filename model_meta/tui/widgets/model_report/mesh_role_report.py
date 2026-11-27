@@ -104,14 +104,14 @@ class MeshRoleReport(VerticalGroup):
             role_result = self._mesh_roles_result[role]
             role_spec = self._mesh_roles_spec[role]
             is_missing_meshes: bool = len(role_result.meshes) < role_spec.count
-            if not role_result.vtx_grp.passed:
-                if is_missing_meshes:
-                    vtx_grp_issues.append(
-                        Content.from_markup(
-                            "[b $warning]Missing meshes for [$primary]$role[/]. Vertex group evaluation incomplete.[/]",
-                            role=role,
-                        )
+            if is_missing_meshes:
+                missing_mesh_issues.append(
+                    Content.from_markup(
+                        "[b $warning]Missing meshes for [$primary]$role[/]. Evaluation incomplete.[/]",
+                        role=role,
                     )
+                )
+            if not role_result.vtx_grp.passed:
                 for failure in role_result.vtx_grp.failures:
                     failing_mesh = failure.get("mesh")
                     if failing_mesh is None:
@@ -125,6 +125,7 @@ class MeshRoleReport(VerticalGroup):
                     )
 
         return [
+            *missing_mesh_issues,
             *vtx_grp_issues,
             *count_issues,
             *weight_issues,
