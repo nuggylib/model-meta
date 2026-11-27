@@ -20,7 +20,7 @@ class ArmatureReport(VerticalGroup):
     def compose(self):
         yield TestsSection(
             title="Armature",
-            description="Armature health checks.",
+            description="Health checks to ensure your model's armature is properly configured for export.",
             rows=self._generate_rows(),
             fixes=self._collect_fixes(),
         )
