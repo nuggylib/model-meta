@@ -84,6 +84,13 @@ class ArmatureReport(VerticalGroup):
     # because escape() misses uppercase tags like [L].
     def _collect_fixes(self) -> list[str | Content]:
         armature_fixes: list[str | Content] = []
+        if not self._armature_result.exists:
+            armature_fixes.append(
+                Content.from_markup(
+                    "Add armature to the scene named [b $primary]$armature[/].",
+                    armature=self._armature_spec.object_name,
+                )
+            )
         for missing_bone in self._armature_result.missing_bones:
             armature_fixes.append(
                 Content.from_markup(
@@ -98,7 +105,7 @@ class ArmatureReport(VerticalGroup):
             for parent, child in self._parent_pairs(parenting_rule, unparented_bones):
                 armature_fixes.append(
                     Content.from_markup(
-                        "Set [b $primary]$parent[/] as parent for [$primary]$child[/]",
+                        "Set [b $primary]$parent[/] as parent for [$primary]$child[/].",
                         parent=parent,
                         child=child,
                     )
