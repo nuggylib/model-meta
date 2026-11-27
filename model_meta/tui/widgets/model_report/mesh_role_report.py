@@ -23,7 +23,7 @@ class MeshRoleReport(VerticalGroup):
     def compose(self):
         yield TestsSection(
             title="Mesh Roles",
-            description="Mesh roles health checks",
+            description="Health checks to ensure all meshes in your model are setup properly for export.",
             rows=self._generate_rows(),
             fixes=self._collect_fixes(),
         )
@@ -108,11 +108,21 @@ class MeshRoleReport(VerticalGroup):
                 if is_missing_meshes:
                     vtx_grp_issues.append(
                         Content.from_markup(
-                            "[b $warning]No meshes found for [$primary]$role[/]. Can't evaulate vertex groups.[/]",
+                            "[b $warning]Missing meshes for [$primary]$role[/]. Vertex group evaluation incomplete.[/]",
                             role=role,
                         )
                     )
-                # else:
+                for failure in role_result.vtx_grp.failures:
+                    failing_mesh = failure.get("mesh")
+                    if failing_mesh is None:
+                        continue
+                    vtx_grp_issues.append(
+                        Content.from_markup(
+                            "Add vertices for mesh [b $primary]$mesh[/] to vertex group [b $primary]$vtx_grp[/].",
+                            mesh=failing_mesh,
+                            vtx_grp=role_spec.vtx_grp,
+                        )
+                    )
 
         return [
             *vtx_grp_issues,

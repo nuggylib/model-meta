@@ -124,8 +124,13 @@ class TestsSection(VerticalGroup):
                 with VerticalGroup():
                     yield Static(content="Recommended Fixes", classes="column-heading")
                     with VerticalScroll(classes="fixes-panel"):
-                        for fix in self._generate_fixes_content():
-                            yield Static(fix)
+                        if not self._fixes:
+                            yield Static("All checks are passing!")
+                        for fix in self._fixes:
+                            # A column of its own, so wrapped lines align under the text.
+                            with HorizontalGroup():
+                                yield Static("-", classes="field-label")
+                                yield Static(fix, classes="fill-width")
 
     def on_mount(self) -> None:
         failures = self._count(TestResult.FAIL)
@@ -154,8 +159,3 @@ class TestsSection(VerticalGroup):
             Text(expected, style=theme["secondary"]),
             Text(label, style=theme[color]),
         )
-
-    def _generate_fixes_content(self):
-        if len(self._fixes) == 0:
-            return ["All checks are passing!"]
-        return [Content.assemble("- ", fix) for fix in self._fixes]

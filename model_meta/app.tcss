@@ -82,6 +82,11 @@
     margin-right: 1;
 }
 
+/* Takes the rest of a horizontal row, so long text wraps inside it. */
+.fill-width {
+    width: 1fr;
+}
+
 .column-heading {
     text-style: bold;
     margin-bottom: 1;
