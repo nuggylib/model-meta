@@ -94,20 +94,26 @@ class MeshRoleReport(VerticalGroup):
         ]
 
     def _collect_fixes(self) -> list[str | Content]:
+        missing_mesh_issues: list[str | Content] = []
         vtx_grp_issues: list[str | Content] = []
         count_issues: list[str | Content] = []
         weight_issues: list[str | Content] = []
         texture_map_issues: list[str | Content] = []
         uv_unwrap_issues: list[str | Content] = []
-        # for role in self._mesh_roles_spec:
-        #     result = self._mesh_roles_result[role]
-        # if not result.vtx_grp.passed:
-        #     vtx_grp_issues.append(
-        #         Content.from_markup(
-        #             "Add bone [b $primary]$bone[/] to the armature.",
-        #             bone=missing_bone,
-        #         )
-        #     )
+        for role in self._mesh_roles_spec:
+            role_result = self._mesh_roles_result[role]
+            role_spec = self._mesh_roles_spec[role]
+            is_missing_meshes: bool = len(role_result.meshes) < role_spec.count
+            if not role_result.vtx_grp.passed:
+                if is_missing_meshes:
+                    vtx_grp_issues.append(
+                        Content.from_markup(
+                            "[b $warning]No meshes found for [$primary]$role[/]. Can't evaulate vertex groups.[/]",
+                            role=role,
+                        )
+                    )
+                # else:
+
         return [
             *vtx_grp_issues,
             *count_issues,
