@@ -134,3 +134,11 @@ class MeshRoleReport(VerticalGroup):
             *texture_map_issues,
             *uv_unwrap_issues,
         ]
+
+    def _get_duplicate_meshes(self):
+        duplicate_meshes: list[list[str]] = []
+        for role in self._mesh_roles_spec:
+            role_result = self._mesh_roles_result[role]
+            for duplicate in role_result.texture_maps.duplicates:
+                duplicate_meshes.append(duplicate)
+        return duplicate_meshes
