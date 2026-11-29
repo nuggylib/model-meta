@@ -17,7 +17,7 @@ from textual.reactive import reactive
 from textual.signal import Signal
 from textual.widgets import Static
 
-from model_meta.checks import armature, mesh_roles, modifiers
+from model_meta.checks import armature, materials, mesh_roles, modifiers
 from model_meta.core.blender_bridge import (
     Armatures,
     BridgeError,
@@ -30,6 +30,7 @@ from model_meta.core.blender_connection import BlenderConnection
 from model_meta.core.results import Results, TextureMapOverride
 from model_meta.core.spec import (
     ArmatureSpec,
+    MaterialsSpec,
     MeshRolesSpec,
     ModifiersSpec,
     Spec,
@@ -57,6 +58,7 @@ class ModelReportScreen(Layout):
         self.results_changed: Signal[Results | None] = Signal(self, "results_changed")
         self._armature_spec = ArmatureSpec()
         self._mesh_roles_spec: MeshRolesSpec
+        self._materials_spec: MaterialsSpec = {}
         self._modifiers_spec = ModifiersSpec()
         # The model's last scene report, re-checked when an override is saved.
         self._report: MeshReport | None = None
@@ -81,6 +83,7 @@ class ModelReportScreen(Layout):
             spec = None
         self._armature_spec = spec.armature if spec else ArmatureSpec()
         self._mesh_roles_spec = spec.mesh_roles if spec else {}
+        self._materials_spec = spec.materials if spec else {}
         self._modifiers_spec = spec.modifiers if spec else ModifiersSpec()
         self._load_results()
         yield Reports(self._armature_spec, self._mesh_roles_spec).data_bind(
@@ -169,7 +172,11 @@ class ModelReportScreen(Layout):
                 group.create_task(
                     self._follow(
                         subscribe_meshes(
-                            partial(mesh_roles.plan, self._mesh_roles_spec)
+                            partial(
+                                mesh_roles.plan,
+                                self._mesh_roles_spec,
+                                self._materials_spec,
+                            )
                         ),
                         self._check_mesh_roles,
                     )
@@ -205,16 +212,16 @@ class ModelReportScreen(Layout):
 
     def _check_mesh_roles(self, report: MeshReport) -> None:
         self._report = report
-        overrides = {} if self.results is None else self.results.texture_map_overrides
-        roles = mesh_roles.evaluate(self._mesh_roles_spec, report, overrides)
+        roles = mesh_roles.evaluate(self._mesh_roles_spec, self._materials_spec, report)
+        checked_materials = materials.evaluate(self._materials_spec, report)
         # An add-on before 0.4.0: keep the stored modifier results.
         if report.modifiers is None:
-            self._save(mesh_roles=roles)
+            self._save(mesh_roles=roles, materials=checked_materials)
             return
         checked, roles = modifiers.evaluate(
             self._modifiers_spec, roles, report.modifiers
         )
-        self._save(mesh_roles=roles, modifiers=checked)
+        self._save(mesh_roles=roles, materials=checked_materials, modifiers=checked)
 
     def watch_results(self) -> None:
         self.results_changed.publish(self.results)

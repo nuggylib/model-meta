@@ -2,15 +2,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, replace
-from pathlib import PurePath
+from dataclasses import asdict, dataclass
 
+from model_meta.checks.materials import expected_meshes
 from model_meta.core.blender_bridge import (
-    TEXTURES_VERSION,
     UVS_VERSION,
     MeshReport,
     MeshTarget,
-    MeshTextures,
     MeshUvs,
     MeshWeight,
     SceneMesh,
@@ -20,26 +18,24 @@ from model_meta.core.results import (
     FieldCheck,
     MeshRoleResult,
     MeshRolesResult,
-    TextureMapOverride,
-    TextureMapsCheck,
     UvUnwrapCheck,
 )
-from model_meta.core.spec import MeshRole
+from model_meta.core.spec import MaterialsSpec, MeshRole
 from model_meta.specs import parenting
 
 NO_MESHES = "no meshes matched"
-OLD_ADDON = f"add-on before {'.'.join(map(str, TEXTURES_VERSION))}"
 OLD_UVS_ADDON = f"add-on before {'.'.join(map(str, UVS_VERSION))}"
 NO_UV_MAP = "no uv map"
 
 
 def plan(
-    roles: Mapping[str, MeshRole], meshes: Sequence[SceneMesh]
+    roles: Mapping[str, MeshRole],
+    materials: MaterialsSpec,
+    meshes: Sequence[SceneMesh],
 ) -> tuple[list[WeightTarget], list[MeshTarget], list[MeshTarget]]:
-    """The bridge targets `evaluate` needs, deduped: weights, one target per textured
-    mesh, and one per matched mesh."""
+    """The bridge targets `evaluate` needs, deduped: weights, one target per mesh a
+    material expects, and one per matched mesh."""
     weights: dict[WeightTarget, None] = {}
-    textured: dict[str, None] = {}
     matched_names: dict[str, None] = {}
     for role in roles.values():
         matched, _ = _matched(role, meshes)
@@ -48,76 +44,44 @@ def plan(
             if role.weight is not None and role.vtx_grp is not None:
                 for group in _groups(role.vtx_grp, mesh):
                     weights[WeightTarget(mesh.name, group, role.weight)] = None
-            if role.texture_maps:
-                textured[mesh.name] = None
     return (
         list(weights),
-        [MeshTarget(mesh) for mesh in textured],
+        [MeshTarget(mesh) for mesh in expected_meshes(materials)],
         [MeshTarget(mesh) for mesh in matched_names],
     )
 
 
 def evaluate(
     roles: Mapping[str, MeshRole],
+    materials: MaterialsSpec,
     report: MeshReport,
-    overrides: Mapping[str, Sequence[TextureMapOverride]] | None = None,
 ) -> MeshRolesResult:
-    """Pass a `report` fetched with `plan(roles, ...)`, so its items line up."""
-    weight_targets, textured, _ = plan(roles, report.meshes)
+    """Pass a `report` fetched with `plan(roles, materials, ...)`, so its items line
+    up."""
+    weight_targets, textured, _ = plan(roles, materials, report.meshes)
+    uvs = None
+    if report.uvs is not None:
+        uvs = {
+            target.mesh: result
+            for target, result in zip(textured, report.uvs, strict=True)
+        }
     scene = _Scene(
         dict(zip(weight_targets, report.weights, strict=True)),
-        _by_mesh(textured, report.textures),
-        _by_mesh(textured, report.uvs),
-        report.duplicates or [],
-        {},
+        frozenset(target.mesh for target in textured),
+        uvs,
     )
-    overrides = overrides or {}
     return {
-        name: _role_result(
-            role,
-            report.meshes,
-            replace(scene, stems=stems_of(overrides.get(name, ()))),
-        )
-        for name, role in roles.items()
-    }
-
-
-Stems = dict[tuple[str, str], str]
-
-
-def stems_of(overrides: Sequence[TextureMapOverride]) -> Stems:
-    """One role's `(mesh, map)` → the override name its file starts with. The first
-    override wins."""
-    stems: Stems = {}
-    for override in overrides:
-        for mesh in override.meshes:
-            for name in override.maps:
-                stems.setdefault((mesh, name), override.name)
-    return stems
-
-
-def texture_file(stems: Stems, mesh: str, name: str) -> str:
-    """The file the check looks for: the override's name, else the mesh's."""
-    return f"{stems.get((mesh, name), mesh)}_{name}.png"
-
-
-def _by_mesh(targets: list[MeshTarget], results: list | None) -> dict | None:
-    if results is None:
-        return None
-    return {
-        target.mesh: result for target, result in zip(targets, results, strict=True)
+        name: _role_result(role, report.meshes, scene) for name, role in roles.items()
     }
 
 
 @dataclass(frozen=True)
 class _Scene:
-    """`textures` / `uvs` are `None` when the add-on predates them."""
+    """`uvs` is `None` when the add-on predates them."""
 
     weights: dict[WeightTarget, MeshWeight]
-    textures: dict[str, MeshTextures] | None
+    textured: frozenset[str]
     uvs: dict[str, MeshUvs] | None
-    duplicates: list[list[str]]
-    stems: Stems
 
 
 def _role_result(
@@ -126,7 +90,7 @@ def _role_result(
     matched, problem = _matched(role, meshes)
     checks = {}
     for field, is_set, check in _CHECKS:
-        if not is_set(role):
+        if not is_set(role, matched, scene):
             continue
         if problem is not None:
             checks[field] = _failed(field, problem)
@@ -175,45 +139,6 @@ def _weight(role: MeshRole, matched: list[SceneMesh], scene: _Scene) -> FieldChe
     return FieldCheck(failures)
 
 
-def _texture_maps(
-    role: MeshRole, matched: list[SceneMesh], scene: _Scene
-) -> TextureMapsCheck:
-    names = {mesh.name for mesh in matched}
-    shared = [[n for n in group if n in names] for group in scene.duplicates]
-    duplicates = [group for group in shared if len(group) > 1]
-    if scene.textures is None:
-        return TextureMapsCheck([{"error": OLD_ADDON}], duplicates=duplicates)
-    failures = []
-    for mesh in matched:
-        result = scene.textures[mesh.name]
-        if result.error is not None:
-            failures.append({"mesh": mesh.name, "error": result.error})
-            continue
-        files = [
-            PurePath(image.filepath).name
-            for image in result.images
-            if image.filepath is not None
-        ]
-        expected = {
-            name: texture_file(scene.stems, mesh.name, name)
-            for name in role.texture_maps
-        }
-        missing = [
-            name
-            for name, file in expected.items()
-            if not any(f.endswith(file) for f in files)
-        ]
-        if missing:
-            failures.append(
-                {
-                    "mesh": mesh.name,
-                    "missing": missing,
-                    "expected": [expected[name] for name in missing],
-                }
-            )
-    return TextureMapsCheck(failures, duplicates=duplicates)
-
-
 def _uv_unwrap(
     _role: MeshRole, matched: list[SceneMesh], scene: _Scene
 ) -> UvUnwrapCheck:
@@ -222,6 +147,8 @@ def _uv_unwrap(
     failures = []
     warnings = []
     for mesh in matched:
+        if mesh.name not in scene.textured:
+            continue
         result = scene.uvs[mesh.name]
         if result.error is not None:
             failures.append({"mesh": mesh.name, "error": result.error})
@@ -245,14 +172,21 @@ def _material_slots(
 
 # Spec order, which is also the order results are written in. `[]` lists check nothing.
 _CHECKS = (
-    ("count", lambda role: role.count is not None, _count),
-    ("vtx_grp", lambda role: role.vtx_grp is not None, _vtx_grp),
-    ("weight", lambda role: role.weight is not None, _weight),
-    ("texture_maps", lambda role: bool(role.texture_maps), _texture_maps),
-    ("uv_unwrap", lambda role: bool(role.texture_maps), _uv_unwrap),
-    ("material_slots", lambda role: bool(role.material_slots), _material_slots),
+    ("count", lambda role, _m, _s: role.count is not None, _count),
+    ("vtx_grp", lambda role, _m, _s: role.vtx_grp is not None, _vtx_grp),
+    ("weight", lambda role, _m, _s: role.weight is not None, _weight),
+    (
+        "uv_unwrap",
+        lambda _r, matched, scene: any(m.name in scene.textured for m in matched),
+        _uv_unwrap,
+    ),
+    (
+        "material_slots",
+        lambda role, _m, _s: bool(role.material_slots),
+        _material_slots,
+    ),
 )
-_CHECK_TYPES = {"texture_maps": TextureMapsCheck, "uv_unwrap": UvUnwrapCheck}
+_CHECK_TYPES = {"uv_unwrap": UvUnwrapCheck}
 
 
 def _matched(
