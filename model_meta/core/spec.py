@@ -7,7 +7,7 @@ from typing import Self
 from model_meta.core.json_document import JsonDocument
 from model_meta.specs import naming
 
-_SPEC_KEYS = ("model_type", "armature", "mesh_roles", "modifiers")
+_SPEC_KEYS = ("model_type", "armature", "mesh_roles", "materials", "modifiers")
 _ARMATURE_KEYS = ("object_name", "required_bones", "bone_name_inverses", "parenting")
 _MODIFIERS_KEYS = ("required", "allowed", "warn", "fail")
 _REQUIRED_KEYS = ("skinned_meshes",)
@@ -19,6 +19,7 @@ _ROLE_KEYS = (
     "texture_maps",
     "material_slots",
 )
+_TEXTURE_MAP_KEYS = ("expected_meshes",)
 
 
 @dataclass
@@ -60,6 +61,32 @@ class MeshRole:
 
 
 MeshRolesSpec = dict[str, MeshRole]
+
+
+@dataclass
+class TextureMap:
+    expected_meshes: list[str] = field(default_factory=list)
+    extra: dict[str, object] = field(default_factory=dict)
+
+    @classmethod
+    def from_dict(cls, data: object, where: str) -> Self:
+        """Raises `ValueError` for a malformed map. An absent list is empty."""
+        if not isinstance(data, dict):
+            raise ValueError(f"`{where}` is not an object.")
+        expected_meshes = data.get("expected_meshes", [])
+        if not _is_str_list(expected_meshes):
+            raise ValueError(f"`{where}.expected_meshes` is not a list of strings.")
+        return cls(
+            expected_meshes=expected_meshes,
+            extra=_extra(data, _TEXTURE_MAP_KEYS),
+        )
+
+    def to_dict(self) -> dict:
+        return {"expected_meshes": self.expected_meshes, **self.extra}
+
+
+# Material name → map name → that map's `TextureMap`.
+MaterialsSpec = dict[str, dict[str, TextureMap]]
 
 
 @dataclass
@@ -172,6 +199,7 @@ class Spec(JsonDocument):
     model_type: str | None = None
     armature: ArmatureSpec = field(default_factory=ArmatureSpec)
     mesh_roles: dict[str, MeshRole] = field(default_factory=dict)
+    materials: MaterialsSpec = field(default_factory=dict)
     modifiers: ModifiersSpec = field(default_factory=ModifiersSpec)
     extra: dict[str, object] = field(default_factory=dict)
 
@@ -198,6 +226,7 @@ class Spec(JsonDocument):
             model_type=model_type,
             armature=ArmatureSpec.from_dict(data.get("armature", {})),
             mesh_roles={name: MeshRole.from_dict(role) for name, role in roles.items()},
+            materials=_materials(data.get("materials", {})),
             modifiers=ModifiersSpec.from_dict(data.get("modifiers", {})),
             extra=_extra(data, _SPEC_KEYS),
         )
@@ -209,6 +238,10 @@ class Spec(JsonDocument):
             "armature": self.armature.to_dict(),
             "mesh_roles": {
                 name: role.to_dict() for name, role in self.mesh_roles.items()
+            },
+            "materials": {
+                name: {key: texture_map.to_dict() for key, texture_map in maps.items()}
+                for name, maps in self.materials.items()
             },
             "modifiers": self.modifiers.to_dict(),
             **self.extra,
@@ -247,6 +280,20 @@ def _role_str_list(data: dict, key: str) -> list[str] | None:
     if not _is_str_list(data[key]):
         raise ValueError(f"A mesh role's `{key}` is not a list of strings.")
     return data[key]
+
+
+def _materials(data: object) -> MaterialsSpec:
+    if not isinstance(data, dict):
+        raise ValueError("`materials` is not a map of objects.")
+    materials: MaterialsSpec = {}
+    for name, maps in data.items():
+        if not isinstance(maps, dict):
+            raise ValueError(f"`materials.{name}` is not a map of objects.")
+        materials[name] = {
+            key: TextureMap.from_dict(texture_map, f"materials.{name}.{key}")
+            for key, texture_map in maps.items()
+        }
+    return materials
 
 
 def _modifier_list(data: dict, where: str, key: str, default: list[str]) -> list[str]:

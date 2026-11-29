@@ -4,7 +4,7 @@ The constants here are the schema *definition* — the lists a later validator a
 the skeleton both key off. **Nothing enforces them yet**: a spec written today
 can hold any texture name or modifier identifier and no code objects.
 
-The document has four top-level sections:
+The document has five top-level sections:
 
 - `model_type` — the filename stem, repeated inside the file.
 - `armature` — the expected armature object, the bones that must exist, the
@@ -12,6 +12,8 @@ The document has four top-level sections:
   child-patterns map using `{n}` placeholders (see `parenting.py`).
 - `mesh_roles` — role name → `mesh_regex`, `vtx_grp`, `count`, `texture_maps`,
   `weight`, and an optional `material_slots`.
+- `materials` — material name → texture map name → `expected_meshes`, the meshes
+  expected to use that material and map.
 - `modifiers` — which modifier types are required on skinned meshes, allowed
   anywhere, worth warning about, and outright failures.
 """
@@ -19,7 +21,7 @@ The document has four top-level sections:
 from __future__ import annotations
 
 # Godot's BaseMaterial3D.TextureParam, lowercased without the TEXTURE_ prefix.
-# A mesh role may require none, some, or all of them.
+# A material may list none, some, or all of them.
 TEXTURE_MAPS = (
     "albedo",
     "metallic",
@@ -79,6 +81,7 @@ def skeleton(model_type: str) -> dict:
             "parenting": {},
         },
         "mesh_roles": {},
+        "materials": {},
         "modifiers": {
             "required": {"skinned_meshes": ["ARMATURE"]},
             "allowed": [],
