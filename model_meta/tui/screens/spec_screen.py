@@ -47,7 +47,10 @@ class SpecScreen(Layout):
             yield SectionDescription(
                 label="Armature Configuration",
                 description=(
-                    "Use these fields to describe the expected armature in the linked Blender files."
+                    "Armature specification for your model. This section describes what your expected armature is, how"
+                    " many bones it should have, and how those bones should be parented within the armature itself."
+                    " [$secondary]model-meta[/] assumes that you are wiring up this armature for animation driven by Godot, which is ideal"
+                    " for models that need to respond to phsyics forces (such as wheels spinning or suspension arms compressing)."
                 ),
             )
             yield EditableField(
@@ -65,8 +68,7 @@ class SpecScreen(Layout):
                 disabled=True,
             )
             yield Static(
-                "The name of the expected armature in the model. model-meta only checks for the presence of"
-                " the stated armature and ignores other armatures in the scene, if any exist."
+                "[$text-muted]The name of the expected armature in the scene tree.[/]"
             )
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool:

@@ -33,7 +33,7 @@ class EditableField(HorizontalGroup):
         self._validators = validators or []
 
     def compose(self):
-        yield Static(f"[b]{escape(self._label)}:[/b]", classes="field-label")
+        yield Static(f"[b $secondary]{escape(self._label)}:[/]", classes="field-label")
         yield Input(self._saved, validators=self._validators, classes="fill-width")
 
     @property

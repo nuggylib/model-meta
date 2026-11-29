@@ -253,6 +253,10 @@ FixPanel .fix-step {
     height: auto;
 }
 
+EditableField {
+    margin-bottom: 1;
+}
+
 /* The Input's text sits on its second row, below the border. */
 EditableField > .field-label {
     padding-top: 1;
