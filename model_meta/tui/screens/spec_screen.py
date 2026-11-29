@@ -6,6 +6,7 @@ from textual.binding import Binding
 from textual.containers import VerticalGroup
 from textual.reactive import reactive
 from textual.validation import Function
+from textual.widgets import Static
 
 from model_meta.core.spec import Spec
 from model_meta.specs import bones, store
@@ -45,7 +46,9 @@ class SpecScreen(Layout):
         with VerticalGroup():
             yield SectionDescription(
                 label="Armature Configuration",
-                description="Use these fields to describe the expected armature in the linked Blender files.",
+                description=(
+                    "Use these fields to describe the expected armature in the linked Blender files."
+                ),
             )
             yield EditableField(
                 label="Armature Name",
@@ -60,6 +63,10 @@ class SpecScreen(Layout):
                 ],
                 id="armature-name",
                 disabled=True,
+            )
+            yield Static(
+                "The name of the expected armature in the model. model-meta only checks for the presence of"
+                " the stated armature and ignores other armatures in the scene, if any exist."
             )
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool:

@@ -48,8 +48,6 @@ async def _bridge_version(running: bool) -> str | None:
 
 
 class ModelMetaApp(App):
-    """The Model Meta TUI."""
-
     # Header text; Textual otherwise falls back to the class name.
     TITLE = f"model-meta (v{__version__})"
     CSS_PATH = _resource_path("app.tcss")
