@@ -11,6 +11,12 @@
     border-bottom: solid $secondary;
 }
 
+.sub-section-heading {
+    margin-top: 1;
+    color: $secondary;
+    border-bottom: solid $secondary;
+}
+
 /* Keeps its top margin as the gap under the Header. */
 .layout-heading-content:empty {
     border-bottom: none;

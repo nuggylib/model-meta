@@ -14,6 +14,7 @@ from model_meta.tui.screens.confirm_modal import ConfirmModal
 from model_meta.tui.templates.layout import Layout
 from model_meta.tui.widgets.editable_field import EditableField
 from model_meta.tui.widgets.section_description import SectionDescription
+from model_meta.tui.widgets.sub_section_heading import SubSectionHeading
 
 
 class SpecScreen(Layout):
@@ -69,6 +70,13 @@ class SpecScreen(Layout):
             )
             yield Static(
                 "[$text-muted]The name of the expected armature in the scene tree.[/]"
+            )
+            yield SubSectionHeading(
+                heading="Required Bones",
+                description=(
+                    "The list of bones that are expected to exist within the expected armature. If the bone"
+                    " has a parent, it will be listed on the right side of the corresponding row."
+                ),
             )
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool:
