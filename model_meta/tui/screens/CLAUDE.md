@@ -73,6 +73,17 @@ in the app (analogous to a route in a web app).
   edits a `@work(exclusive=True, group="confirm-discard")` worker
   `push_screen_wait`s `ConfirmModal("Discard unsaved changes?")`: Yes
   `revert`s every field and leaves edit mode, No keeps editing.
+  **Connected file:** `compose_heading` shows a `#connected-file`
+  `LabeledField`. On mount the `@work(exclusive=True, group="blender-file")`
+  worker follows `subscribe_armatures` for its `OpenFile`s only, setting
+  `bridge_connected` and `open_file`. It shows the path in `$secondary`, not
+  `$primary`: `$primary` marks a direct link, and this is only the file Blender
+  has open now, not the spec's own model (spec creation can build from
+  whatever scene is open). It shows `Unsaved file` for a never-saved `None`,
+  or `Not connected` once a
+  `BridgeError` ends the worker. Like the model report, it re-runs the worker
+  when the app's `blender_status` reports Blender running with a
+  `bridge_version` and no bridge is connected.
 - `model_report.py` — `ModelReportScreen(model, spec_path, results_path)`, a
   `Layout` page for one model (its `.blend` path) against its spec, pushed by
   the dashboard's Models section once the model's results file names a valid

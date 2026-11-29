@@ -1,18 +1,24 @@
 from collections.abc import Callable
+from contextlib import aclosing
 from pathlib import Path
 
+from rich.markup import escape
 from textual import on, work
 from textual.binding import Binding
 from textual.containers import VerticalGroup
+from textual.css.query import NoMatches
 from textual.reactive import reactive
 from textual.validation import Function
 from textual.widgets import Static
 
+from model_meta.core.blender_bridge import BridgeError, OpenFile, subscribe_armatures
 from model_meta.core.spec import Spec
 from model_meta.specs import bones, store
 from model_meta.tui.screens.confirm_modal import ConfirmModal
 from model_meta.tui.templates.layout import Layout
+from model_meta.tui.widgets.app_footer import BlenderStatus
 from model_meta.tui.widgets.editable_field import EditableField
+from model_meta.tui.widgets.labeled_field import LabeledField
 from model_meta.tui.widgets.section_description import SectionDescription
 from model_meta.tui.widgets.sub_section_heading import SubSectionHeading
 
@@ -26,6 +32,8 @@ class SpecScreen(Layout):
 
     editing: reactive[bool] = reactive(False, bindings=True, init=False)
     has_edits: reactive[bool] = reactive(False, bindings=True)
+    bridge_connected: reactive[bool] = reactive(False, init=False)
+    open_file: reactive[str | None] = reactive(None, init=False)
 
     def __init__(self, path: Path):
         super().__init__(page_title=f"Spec > {path.stem}")
@@ -41,6 +49,13 @@ class SpecScreen(Layout):
                 self.path, store.ArmaturePatch(object_name=name)
             ),
         }
+
+    def compose_heading(self):
+        yield LabeledField(
+            label="Connected file",
+            val=self._connected_file_text(),
+            val_id="connected-file",
+        )
 
     def compose_body(self):
         spec = self._load()
@@ -78,6 +93,55 @@ class SpecScreen(Layout):
                     " has a parent, it will be listed on the right side of the corresponding row."
                 ),
             )
+
+    def on_mount(self) -> None:
+        self._follow_open_file()
+        # init=False: the _follow_open_file above already covers the status at mount.
+        self.watch(self.app, "blender_status", self._on_blender_status, init=False)
+
+    def _on_blender_status(self, status: BlenderStatus | None) -> None:
+        # Wait for bridge_version, not just running: Blender is up before its add-on listens.
+        if (
+            status
+            and status.running
+            and status.bridge_version
+            and not self.bridge_connected
+        ):
+            self._follow_open_file()
+
+    @work(exclusive=True, group="blender-file")
+    async def _follow_open_file(self) -> None:
+        try:
+            async with aclosing(subscribe_armatures()) as messages:
+                async for message in messages:
+                    if isinstance(message, OpenFile):
+                        self.open_file = message.path
+                        self.bridge_connected = True
+        except BridgeError:
+            pass
+        self.bridge_connected = False
+        self.open_file = None
+
+    def _connected_file_text(self) -> str:
+        if not self.bridge_connected:
+            return "[$text-muted]Not connected[/]"
+        if self.open_file is None:
+            return "[$warning]Unsaved file[/]"
+        return f"[$secondary]{escape(self.open_file)}[/]"
+
+    def watch_bridge_connected(self) -> None:
+        self._update_connected_file()
+
+    def watch_open_file(self) -> None:
+        self._update_connected_file()
+
+    def _update_connected_file(self) -> None:
+        try:
+            self.query_one("#connected-file", Static).update(
+                self._connected_file_text()
+            )
+        except NoMatches:
+            pass
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool:
         if action == "edit":
