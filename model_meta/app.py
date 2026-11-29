@@ -19,7 +19,7 @@ from model_meta.diagnostics import run_headless_check
 from model_meta.tui.screens.dashboard import DashboardScreen
 from model_meta.tui.screens.godot_detail import GodotDetailScreen
 from model_meta.tui.screens.setup_wizard import SetupWizard
-from model_meta.tui.screens.specs import SpecsScreen
+from model_meta.tui.screens.spec_screen import SpecScreen
 from model_meta.tui.theme import MCNUGGIES
 from model_meta.tui.widgets.app_footer import BlenderStatus
 
@@ -59,7 +59,7 @@ class ModelMetaApp(App):
     # with arguments — screens read app-level state instead.
     SCREENS = {
         "dashboard": DashboardScreen,
-        "specs": SpecsScreen,
+        "specs": SpecScreen,
         "godot-detail": GodotDetailScreen,
     }
 

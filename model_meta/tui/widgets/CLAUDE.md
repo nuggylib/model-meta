@@ -72,6 +72,14 @@ in the screen that owns it.
   added) and a `Static` of `val`, which is markup or `Content` the caller
   styles. `val_id` sets the value's id, so a screen can `update` it later
   (`#file-path`). Display-only. Used on the model report heading.
+- `editable_field.py` — `EditableField(HorizontalGroup)`, `LabeledField`'s
+  shape with an `Input` (`.fill-width`) for the value. `validators` are
+  Textual's, so an invalid value gets Input's own `-invalid` class. A value
+  differing from the last saved one sets `has_edits` and `-unsaved` on the
+  Input, and each flip posts `EditableField.EditsChanged`. It never writes:
+  the screen saves, then calls `mark_saved(value)`; `revert()` restores the
+  saved value. `disabled` passes through, for a screen's edit mode. Styled in `app.tcss` by
+  type. Used on `SpecScreen`.
 
 - `app_footer.py` — `AppFooter(Footer)`, the footer `Layout` composes: the
   bindings, then a `BlenderStatusLabel` that `watch`es the app's

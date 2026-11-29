@@ -2,21 +2,33 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from pathlib import Path
+
 from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical
-from textual.screen import ModalScreen
+from textual.screen import ModalScreen, Screen
 from textual.widgets import Footer, OptionList, Static
 from textual.widgets.option_list import Option
 
-# (spec root key, label). A new root field is one entry here plus one route in
-# `SpecDetailScreen._edit_data`.
+from model_meta.tui.screens.armature_form import ArmatureFormScreen
+from model_meta.tui.screens.mesh_roles_form import MeshRolesFormScreen
+from model_meta.tui.screens.modifiers_form import ModifiersFormScreen
+
+# (spec root key, label). A new root field is one entry here plus one in `FORMS`.
 FIELDS = (
     ("armature", "Armature"),
     ("mesh_roles", "Mesh roles"),
     ("modifiers", "Modifiers"),
 )
+
+FORMS: dict[str, Callable[[Path], Screen]] = {
+    "armature": ArmatureFormScreen,
+    "mesh_roles": MeshRolesFormScreen,
+    "modifiers": ModifiersFormScreen,
+}
 
 
 class EditDataModal(ModalScreen[str | None]):

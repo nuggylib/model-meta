@@ -22,6 +22,7 @@ from model_meta.specs.store import SpecState
 from model_meta.tui.screens.confirm_modal import ConfirmModal
 from model_meta.tui.screens.link_spec_modal import LinkSpecModal
 from model_meta.tui.screens.model_report import ModelReportScreen
+from model_meta.tui.screens.spec_screen import SpecScreen
 from model_meta.tui.templates.layout import Layout
 from model_meta.tui.widgets.labeled_field import LabeledField
 from model_meta.tui.widgets.option_list_container import (
@@ -140,14 +141,14 @@ class DashboardScreen(Layout):
         built: list[ListEntry] = []
         specs = specs_store.list_specs(cast("ModelMetaApp", self.app).specs_dir)
         for spec in specs:
-            built.append(ListOption(spec.model_type, spec.model_type))
+            built.append(ListOption(spec.model_type, str(spec.path)))
         directories = settings.models_directories if settings else ()
         # Specs aren't namespaced on disk yet, so they all belong to the first namespace.
         tabs = [
             ListTab(Path(dir).name, built if idx == 0 else ())
             for idx, dir in enumerate(directories)
         ]
-        return OptionListContainer(
+        container = OptionListContainer(
             tabs,
             config=OptionsListContainerConfig(
                 label="Specs",
@@ -158,6 +159,8 @@ class DashboardScreen(Layout):
                 delimiter=None,
             ),
         )
+        container.id = "specs-list"
+        return container
 
     def _models_section(self, settings: Settings) -> OptionListContainer:
         tabs = [ListTab(Path(dir).name, ()) for dir in settings.models_directories]
@@ -238,6 +241,11 @@ class DashboardScreen(Layout):
     def _on_model_selected(self, event: OptionList.OptionSelected) -> None:
         if event.option_id is not None:
             self._open_model(Path(event.option_id))
+
+    @on(OptionList.OptionSelected, "#specs-list OptionList")
+    def _on_spec_selected(self, event: OptionList.OptionSelected) -> None:
+        if event.option_id is not None:
+            self.app.push_screen(SpecScreen(Path(event.option_id)))
 
     @on(OptionList.OptionHighlighted, "#models-list OptionList")
     def _on_model_highlighted(self) -> None:

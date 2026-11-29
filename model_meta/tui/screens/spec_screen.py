@@ -1,0 +1,122 @@
+from collections.abc import Callable
+from pathlib import Path
+
+from textual import on, work
+from textual.binding import Binding
+from textual.containers import VerticalGroup
+from textual.reactive import reactive
+from textual.validation import Function
+
+from model_meta.core.spec import Spec
+from model_meta.specs import bones, store
+from model_meta.tui.screens.confirm_modal import ConfirmModal
+from model_meta.tui.templates.layout import Layout
+from model_meta.tui.widgets.editable_field import EditableField
+from model_meta.tui.widgets.section_description import SectionDescription
+
+
+class SpecScreen(Layout):
+    BINDINGS = [
+        Binding("e", "edit", "Edit"),
+        # Not "s": a focused Input takes it as text.
+        Binding("ctrl+s", "save", "Save"),
+    ]
+
+    editing: reactive[bool] = reactive(False, bindings=True, init=False)
+    has_edits: reactive[bool] = reactive(False, bindings=True)
+
+    def __init__(self, path: Path):
+        super().__init__(page_title=f"Spec > {path.stem}")
+        self.path = path
+        self.description = (
+            f"This is the spec defintion for [b $primary]{path.stem}[/]. Specs define the expected attributes"
+            " for all linked models. While it is possible to create a spec from scratch, it's better to have a"
+            " complete (or partially complete) model file so that model-meta can use the live Blender scene to"
+            " help you create/edit your spec as conveniently as possible."
+        )
+        self._writers: dict[str, Callable[[str], None]] = {
+            "armature-name": lambda name: store.update_armature(
+                self.path, store.ArmaturePatch(object_name=name)
+            ),
+        }
+
+    def compose_body(self):
+        spec = self._load()
+        with VerticalGroup():
+            yield SectionDescription(
+                label="Armature Configuration",
+                description="Use these fields to describe the expected armature in the linked Blender files.",
+            )
+            yield EditableField(
+                label="Armature Name",
+                value=spec.armature.object_name if spec else "",
+                validators=[
+                    Function(
+                        lambda name: (
+                            len(name.strip().encode("utf-8")) <= bones.MAX_BYTES
+                        ),
+                        f"An armature name can be at most {bones.MAX_BYTES} bytes.",
+                    )
+                ],
+                id="armature-name",
+                disabled=True,
+            )
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool:
+        if action == "edit":
+            return not self.editing
+        if action == "save":
+            return self.editing and self.has_edits
+        return super().check_action(action, parameters)
+
+    def watch_editing(self, editing: bool) -> None:
+        fields = self.query(EditableField)
+        for field in fields:
+            field.disabled = not editing
+        if editing and fields:
+            fields.first().focus()
+
+    def action_edit(self) -> None:
+        self.editing = True
+
+    def action_back(self) -> None:
+        if not self.editing:
+            super().action_back()
+        elif self.has_edits:
+            self._confirm_discard()
+        else:
+            self.editing = False
+
+    @work(exclusive=True, group="confirm-discard")
+    async def _confirm_discard(self) -> None:
+        if await self.app.push_screen_wait(ConfirmModal("Discard unsaved changes?")):
+            for field in self.query(EditableField):
+                field.revert()
+            self.editing = False
+
+    @on(EditableField.EditsChanged)
+    def _on_edits_changed(self) -> None:
+        self.has_edits = any(field.has_edits for field in self.query(EditableField))
+
+    def action_save(self) -> None:
+        edited = [field for field in self.query(EditableField) if field.has_edits]
+        if invalid := [field.label for field in edited if not field.is_valid]:
+            self.notify(f"Fix before saving: {', '.join(invalid)}", severity="error")
+            return
+        for field in edited:
+            value = field.value.strip()
+            try:
+                self._writers[field.id](value)
+            except (OSError, ValueError) as error:
+                self.notify(f"Could not save {field.label}: {error}", severity="error")
+                return
+            field.mark_saved(value)
+        self.editing = False
+        self.notify("Spec saved.")
+
+    def _load(self) -> Spec | None:
+        try:
+            return Spec.load(self.path)
+        except (OSError, ValueError) as error:
+            self.notify(f"Could not read the spec: {error}", severity="error")
+            return None

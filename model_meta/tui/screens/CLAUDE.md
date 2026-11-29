@@ -91,11 +91,26 @@ in the app (analogous to a route in a web app).
   hides every summary, shows the page-level `#spec-unreadable`, and
   `check_action` disables `e`. `e` (**Edit data**) runs a
   `@work(exclusive=True, group="edit-data")` worker:
-  `push_screen_wait(EditDataModal())`, then `"armature"` →
-  `ArmatureFormScreen(path)`, `"mesh_roles"` → `MeshRolesFormScreen(path)` and
-  `"modifiers"` → `ModifiersFormScreen(path)`.
-  A new root field is one `FIELDS` entry in the picker, one route here, and one
+  `push_screen_wait(EditDataModal())`, then pushes the chosen key's form from
+  `FORMS` with the spec's path.
+  A new root field is one `FIELDS` and one `FORMS` entry in the picker, and one
   `FieldSummary` with its rows.
+- `spec_screen.py` — `SpecScreen(path)`, a `Layout` page for one spec, pushed
+  by `enter` on a row of the dashboard's `#specs-list`. Not in `SCREENS`.
+  Titled `Spec > <stem>`. The body is `EditableField`s (so far
+  `#armature-name`, under Armature Configuration), read once via `Spec.load`
+  in `compose_body`. **Edit mode:** the fields start `disabled`; `e`
+  (**Edit**, shown only outside edit mode) sets `editing`, which enables
+  every field and focuses the first. Each field's `EditsChanged` recomputes
+  `has_edits` (any field has edits), and `check_action` shows `ctrl+s`
+  (**Save**) only while editing with edits. Not `s`, which a focused Input
+  takes as text. Save refuses if any edited field is invalid, then writes
+  each edited field's trimmed value through its `_writers` entry (keyed by
+  field id), `mark_saved`s it, and leaves edit mode. `escape` outside edit
+  mode leaves the page; in it, with no edits it leaves edit mode, and with
+  edits a `@work(exclusive=True, group="confirm-discard")` worker
+  `push_screen_wait`s `ConfirmModal("Discard unsaved changes?")`: Yes
+  `revert`s every field and leaves edit mode, No keeps editing.
 - `model_report.py` — `ModelReportScreen(model, spec_path, results_path)`, a
   `Layout` page for one model (its `.blend` path) against its spec, pushed by
   the dashboard's Models section once the model's results file names a valid
@@ -181,7 +196,7 @@ in the app (analogous to a route in a web app).
 - `edit_data_modal.py` — `EditDataModal(ModalScreen[str | None])`: an
   `OptionList` of spec root fields from `FIELDS` (keys are `schema.skeleton`
   root keys: Armature, Mesh roles, Modifiers). Returns the key, or `None` on
-  `escape`.
+  `escape`. `FORMS` maps each key to its form screen, built with the spec path.
   Writes nothing. Own `Footer`, `q` shadowed — `NewSpecModal`'s shape.
 - `link_spec_modal.py` — `LinkSpecModal(model_name, specs)`, a
   `ModalScreen[str | None]`: an `OptionList` of the given spec names. Returns
@@ -400,7 +415,7 @@ in the app (analogous to a route in a web app).
   config-derived pages when it is, so they carry no `None` fallback. `specs.py`
   reads no settings at all — only `self.app.specs_dir` — so it works in every
   config state.
-  `spec_detail.py`, `armature_form.py`, `mesh_roles_form.py`,
+  `spec_detail.py`, `spec_screen.py`, `armature_form.py`, `mesh_roles_form.py`,
   `mesh_role_form.py`, `modifiers_form.py` and `model_report.py` are the
   named exemptions: they are *per spec* (or per model), with no app-level "current spec" to read, so they take
   the spec as a constructor argument and are **not** registered in `SCREENS` — the

@@ -23,10 +23,7 @@ from textual.widgets import Footer, Header, Static
 
 from model_meta.core.spec import Spec
 from model_meta.specs import modifiers
-from model_meta.tui.screens.armature_form import ArmatureFormScreen
-from model_meta.tui.screens.edit_data_modal import EditDataModal
-from model_meta.tui.screens.mesh_roles_form import MeshRolesFormScreen
-from model_meta.tui.screens.modifiers_form import ModifiersFormScreen
+from model_meta.tui.screens.edit_data_modal import FORMS, EditDataModal
 from model_meta.tui.widgets.field_summary import FieldSummary
 
 _UNREADABLE = "This spec can't be read — see the fix steps on the Specs page."
@@ -93,14 +90,9 @@ class SpecDetailScreen(Screen):
 
     @work(exclusive=True, group="edit-data")
     async def _edit_data(self) -> None:
-        """Pick a root field, then open its form."""
         field = await self.app.push_screen_wait(EditDataModal())
-        if field == "armature":
-            self.app.push_screen(ArmatureFormScreen(self.path))
-        elif field == "mesh_roles":
-            self.app.push_screen(MeshRolesFormScreen(self.path))
-        elif field == "modifiers":
-            self.app.push_screen(ModifiersFormScreen(self.path))
+        if field is not None:
+            self.app.push_screen(FORMS[field](self.path))
 
     # -- sections ----------------------------------------------------------
 
