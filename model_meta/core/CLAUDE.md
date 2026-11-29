@@ -110,7 +110,9 @@ storage, and connections to the external apps Model Meta validates against.
   - `MeshRole`: a `None` field was absent and is omitted on write; an empty
     `material_slots` is omitted too. Keys are written as `mesh_regex`,
     `vtx_grp`, `count`, `weight`, `texture_maps`, `material_slots`.
-  - `Armature`: absent keys default (`""`, `[]`, `{}`) and are written on save.
+  - `ArmatureSpec`: absent keys default (`""`, `{}`) and are written on save.
+    `required_bones` maps each expected parent to its exact children and must
+    pass `parenting.problem` on every load and save. `bones` flattens it.
   - `Modifiers`: `required` (a `RequiredModifiers`), `allowed`, `warn` and
     `fail`, all four always written in that order. Lists default to `[]`,
     except `required.skinned_meshes`, which defaults to `["ARMATURE"]` **only
@@ -140,9 +142,9 @@ storage, and connections to the external apps Model Meta validates against.
   `ArmatureResult(object_name, exists, missing_bones,
   missing_parenting_rules)` is written as `{"object_name", "exists",
   "missing_bones", "missing_parenting_rules"}`, all four always.
-  `missing_parenting_rules` maps a spec `parenting` key to the scene bones it
-  should parent that have another parent, or, with no armature, every bone
-  it should parent. `passed` is `exists` with both
+  `missing_parenting_rules` maps an `armature.required_bones` parent key to
+  its listed bones that have another parent in the scene, or, with no
+  armature, to every bone it lists. `passed` is `exists` with both
   lists empty.
   `mesh_roles` is a `MeshRolesResult`, an alias for `dict[str,
   MeshRoleResult]`. `MeshRoleResult` is one role's result: `meshes` (the

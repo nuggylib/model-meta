@@ -5,10 +5,10 @@ from pathlib import Path
 from typing import Self
 
 from model_meta.core.json_document import JsonDocument
-from model_meta.specs import naming
+from model_meta.specs import naming, parenting
 
 _SPEC_KEYS = ("model_type", "armature", "mesh_roles", "materials", "modifiers")
-_ARMATURE_KEYS = ("object_name", "required_bones", "bone_name_inverses", "parenting")
+_ARMATURE_KEYS = ("object_name", "required_bones", "bone_name_inverses")
 _MODIFIERS_KEYS = ("required", "allowed", "warn", "fail")
 _REQUIRED_KEYS = ("skinned_meshes",)
 _ROLE_KEYS = (
@@ -88,10 +88,14 @@ MaterialsSpec = dict[str, dict[str, TextureMap]]
 @dataclass
 class ArmatureSpec:
     object_name: str = ""
-    required_bones: list[str] = field(default_factory=list)
+    # Expected parent → the exact bones it parents; `parenting.NO_PARENT` holds roots.
+    required_bones: dict[str, list[str]] = field(default_factory=dict)
     bone_name_inverses: dict[str, str] = field(default_factory=dict)
-    parenting: dict[str, list[str]] = field(default_factory=dict)
     extra: dict[str, object] = field(default_factory=dict)
+
+    @property
+    def bones(self) -> list[str]:
+        return parenting.bones(self.required_bones)
 
     @classmethod
     def from_dict(cls, data: object) -> Self:
@@ -101,26 +105,24 @@ class ArmatureSpec:
         object_name = data.get("object_name", "")
         if not isinstance(object_name, str):
             raise ValueError("`armature.object_name` is not a string.")
-        required_bones = data.get("required_bones", [])
-        if not _is_str_list(required_bones):
-            raise ValueError("`armature.required_bones` is not a list of strings.")
+        required_bones = data.get("required_bones", {})
+        if not (
+            isinstance(required_bones, dict)
+            and all(_is_str_list(v) for v in required_bones.values())
+        ):
+            raise ValueError("`armature.required_bones` is not a map of string lists.")
+        if reason := parenting.problem(required_bones):
+            raise ValueError(f"`armature.required_bones`: {reason}")
         inverses = data.get("bone_name_inverses", {})
         if not (
             isinstance(inverses, dict)
             and all(isinstance(v, str) for v in inverses.values())
         ):
             raise ValueError("`armature.bone_name_inverses` is not a string map.")
-        parenting = data.get("parenting", {})
-        if not (
-            isinstance(parenting, dict)
-            and all(_is_str_list(v) for v in parenting.values())
-        ):
-            raise ValueError("`armature.parenting` is not a map of string lists.")
         return cls(
             object_name=object_name,
             required_bones=required_bones,
             bone_name_inverses=inverses,
-            parenting=parenting,
             extra=_extra(data, _ARMATURE_KEYS),
         )
 
@@ -129,7 +131,6 @@ class ArmatureSpec:
             "object_name": self.object_name,
             "required_bones": self.required_bones,
             "bone_name_inverses": self.bone_name_inverses,
-            "parenting": self.parenting,
             **self.extra,
         }
 

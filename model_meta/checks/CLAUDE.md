@@ -9,11 +9,11 @@ Textual, no UI.
   spec's `Armature` and the bridge's `SceneArmature`s, and returns an
   `ArmatureResult` for the one named `object_name`. With none (a blank
   `object_name` included), `exists` is `False`, every required bone is
-  missing, and `missing_parenting_rules` lists every required child each
-  `parenting` key resolves to (`parenting.pairs`). Otherwise `missing_bones` lists the required bones it lacks, in
-  spec order, and `missing_parenting_rules` lists, per `parenting` key, the
-  required children (`parenting.match`) whose scene parent isn't the bone the
-  key resolved to. A missing child is only in `missing_bones`.
+  missing, and `missing_parenting_rules` lists every parent's children.
+  Otherwise `missing_bones` lists the required bones it lacks, in spec
+  order, and `missing_parenting_rules` lists, per parent key, the children
+  whose scene parent is a different bone. A missing child is only in
+  `missing_bones`. `NO_PARENT` bones aren't checked for a parent.
 - `mesh_roles.py` — the `mesh_roles` check.
   - `plan(roles, meshes)`: the `WeightTarget`s, then one textured
     `MeshTarget` per mesh a role with `texture_maps` matches (for textures and

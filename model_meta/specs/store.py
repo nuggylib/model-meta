@@ -33,13 +33,13 @@ class SpecEntry:
 
 @dataclass(frozen=True)
 class ArmaturePatch:
-    """Bones append deduped, drops apply before sets, `object_name=None` keeps it."""
+    """New bones go under `NO_PARENT`, deduped; drops apply before sets;
+    `object_name=None` keeps it."""
 
     add_bones: Sequence[str] = ()
     set_inverses: Mapping[str, str] = field(default_factory=dict)
     drop_inverses: Sequence[str] = ()
     object_name: str | None = None
-    add_parenting: Mapping[str, Sequence[str]] = field(default_factory=dict)
 
 
 def create(specs_dir: Path, model_type: str) -> Path:
@@ -55,14 +55,23 @@ def update_armature(path: Path, patch: ArmaturePatch) -> None:
     armature = spec.armature
     if patch.object_name is not None:
         armature.object_name = patch.object_name
-    for bone in patch.add_bones:
-        if bone not in armature.required_bones:
-            armature.required_bones.append(bone)
+    if patch.add_bones:
+        armature.required_bones = parenting.add(
+            armature.required_bones, patch.add_bones
+        )
     for segment in patch.drop_inverses:
         armature.bone_name_inverses.pop(segment, None)
     armature.bone_name_inverses.update(patch.set_inverses)
-    if patch.add_parenting:
-        armature.parenting = parenting.merge(armature.parenting, patch.add_parenting)
+    spec.save()
+
+
+def set_parent(path: Path, parent: str, children: Sequence[str]) -> None:
+    """Raises like `parenting.set_parent` or `Spec.load`, or `OSError` on write."""
+    spec = Spec.load(path)
+    armature = spec.armature
+    armature.required_bones = parenting.set_parent(
+        armature.required_bones, parent, children
+    )
     spec.save()
 
 
@@ -77,25 +86,24 @@ def rename_bone(
     or like `Spec.load`, or `OSError` on write."""
     spec = Spec.load(path)
     armature = spec.armature
-    if name not in armature.required_bones:
+    if name not in armature.bones:
         raise ValueError(f"'{name}' is no longer a required bone.")
-    if new_name != name and new_name in armature.required_bones:
+    if new_name != name and new_name in armature.bones:
         raise ValueError(f"'{new_name}' is already required.")
-    armature.required_bones = [
-        new_name if b == name else b for b in armature.required_bones
-    ]
+    armature.required_bones = parenting.rename(armature.required_bones, name, new_name)
     armature.bone_name_inverses.update(set_inverses or {})
     spec.save()
 
 
 def delete_bone(path: Path, name: str) -> None:
-    """Inverses, parenting and mesh roles are kept: their patterns simply stop
-    matching it. Raises `ValueError` if `name` is gone, or like `Spec.load`, or
-    `OSError` on write."""
+    """Its children move up to its parent; inverses and mesh roles are kept.
+    Raises `ValueError` if `name` is gone, or like `Spec.load`, or `OSError` on
+    write."""
     spec = Spec.load(path)
-    if name not in spec.armature.required_bones:
+    armature = spec.armature
+    if name not in armature.bones:
         raise ValueError(f"'{name}' is no longer a required bone.")
-    spec.armature.required_bones.remove(name)
+    armature.required_bones = parenting.remove(armature.required_bones, name)
     spec.save()
 
 

@@ -8,8 +8,8 @@ disk. **No Textual, no UI.**
 ## Files
 - `schema.py` — the document's vocabulary (`TEXTURE_MAPS`, `MODIFIERS`) and
   `skeleton(model_type)`, the complete empty-valued document a new spec is
-  written as. Its one non-empty value is `modifiers.required.skinned_meshes:
-  ["ARMATURE"]`.
+  written as. Its non-empty values are `armature.required_bones: {"": []}`
+  (an empty root list) and `modifiers.required.skinned_meshes: ["ARMATURE"]`.
 - `naming.py` — `normalize(raw)` and `validate(raw)`: the rules a model-type
   name must satisfy to be both a filename and a stored value.
 - `bones.py` — pure bone-name logic: `split`, `validate_name` (63-byte
@@ -18,27 +18,22 @@ disk. **No Textual, no UI.**
   unmapped segment** so a partial checklist can't be built. `.L`/`.R` are
   `BUILTIN_INVERSES` in code, never written to a spec and never remappable.
   Source-agnostic: typed or scene-inferred names go through the same calls.
-- `parenting.py` — pure `armature.parenting` logic. A pattern is a bone name
-  whose segments may be `{n}`, each matching one whole segment (base always
-  literal). Key placeholders are **bound** (children reuse the value); child-only
-  ones are **free**. `match`, `generalize` (`{n}` wherever names differ),
-  `pairs`/`resolve` (against `required_bones`), `ancestors`, `is_valid` (≤1
-  parent, no cycles), `merge` (append-dedupe per key).
-  `infer(parents, children, …)` is **what you check is what you get**:
-  each child pairs with the one checked parent whose distinguishing segments it
-  holds (else `ValueError`); the key placeholders the positions where checked
-  parents differ (and must match exactly them); child patterns bind those
-  values, free the most segments that still vary, and are kept only if they
-  resolve to exactly the intended pairs and keep `is_valid`. Anything else is
-  written as **exact names**. Other syntaxes (`*`, regex) just match literally.
-  `is_stale(pattern, old, new)`: the pattern matches a renamed bone's old name
-  but not its new one. `stale_keys(parenting, old, new)`: keys whose key or a
-  child pattern `is_stale`. `is_unmatched(pattern, gone, required)` /
-  `unmatched_keys(parenting, gone, required)`: the delete counterparts — the
-  pattern matched the deleted bone and matches none of the bones left.
+- `parenting.py` — pure `armature.required_bones` logic. The key is an
+  expected parent and its list holds the **exact** bone names it parents. No
+  patterns. `NO_PARENT` (`""`, a name Blender rejects) holds the roots. Every
+  bone is listed once, and the lists together are the full set of vertex
+  group names Godot can look for. `problem(required)` gives the reason the map
+  isn't one tree, or `None`: an empty name, a bone listed twice, a parent
+  that isn't listed itself, or a cycle. `bones` (file order), `parent_of`,
+  `ancestors`. These return new maps: `add` (under `NO_PARENT`, deduped),
+  `rename` (key and entries), `remove` (children move up to the removed
+  bone's parent, as in Blender) and `set_parent`, which raises `ValueError`
+  for an unknown bone or a child at or above the parent. `match`,
+  `is_placeholder` and `generalize` are the `{n}` pattern helpers that mesh
+  role `vtx_grp` still uses. They go once mesh roles name exact bones.
 - `mesh_roles.py` — pure `mesh_roles` logic. `validate_name` (trimmed,
   non-empty, unique by exact compare) and `infer_vtx_grp(checked, required)`:
-  the `parenting`-syntax pattern (`generalize`, 63-byte limit) that `matches`
+  the `{n}` pattern (`parenting.generalize`, 63-byte limit) that `matches`
   **exactly** the checked bones, else `ValueError` naming why (incl. any extra
   bones it would match). Every `{n}` is free for now. `stale_roles(roles, old,
   new)`: roles whose `vtx_grp` matches `old` but not `new`.
@@ -79,10 +74,11 @@ disk. **No Textual, no UI.**
   Every mutator below loads the spec, changes it and saves it, raising like
   `Spec.load` or `OSError` on write.
   `update_armature(path, ArmaturePatch(add_bones=, set_inverses=,
-  drop_inverses=, object_name=, add_parenting=))` patches **only** those keys
-  (bones deduped, drops before sets, `object_name=None` leaves the name alone,
-  parenting merged via `parenting.merge`) — hand edits to anything else
-  survive.
+  drop_inverses=, object_name=))` patches **only** those keys (new bones go
+  under `NO_PARENT`, deduped; drops before sets; `object_name=None` leaves the
+  name alone). Hand edits to anything else survive.
+  `set_parent(path, parent, children)` moves those bones under `parent`
+  (`parenting.set_parent`).
   `add_mesh_role(path, name, role: MeshRole)` raises `ValueError` on a taken
   name and adds that role alone.
   `update_mesh_role(path, name, new_name, edit)` raises `ValueError` when
@@ -98,12 +94,11 @@ disk. **No Textual, no UI.**
   a spec names a role, so nothing is stranded.
   `rename_bone(path, name, new_name, set_inverses=)` re-reads, raises
   `ValueError` when `name` is gone or `new_name` is another required bone, and
-  replaces it in place, applying `set_inverses`. Parenting and mesh roles are
-  never rewritten.
+  renames it as a key and as an entry (`parenting.rename`), applying
+  `set_inverses`. Mesh roles are never rewritten.
   `delete_bone(path, name)` re-reads, raises `ValueError` when `name` is gone,
-  and removes it alone. Inverses, parenting and mesh roles are never
-  rewritten; callers find the ones it stranded with `unmatched_keys` /
-  `unmatched_roles`.
+  and removes it with `parenting.remove`. Inverses and mesh roles are never
+  rewritten; callers find the roles it stranded with `unmatched_roles`.
 
 ## I/O and validation live in `core/spec.py`
 `store.py` holds no file mechanics and no document checks. `create` builds a
