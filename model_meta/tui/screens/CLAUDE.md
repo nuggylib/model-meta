@@ -57,27 +57,6 @@ in the app (analogous to a route in a web app).
   `spec` counts as unlinked: `_linked_specs` leaves it out, and `_open_model`
   asks for a spec (`LinkSpecModal`) and saves it on the reloaded file, so the
   overrides stay.
-- `specs.py` — `SpecsScreen` (`specs` in `SCREENS`), the Specs page: the
-  validation specs in `specs/`, one focusable `SelectableRow` each, keyed by
-  its `SpecEntry`. A `VerticalScroll` of rows (`can_focus=False`, so the rows
-  are the only focus stops) plus a `FixPanel` **outside** the scroller.
-  The listing parses JSON per file, so it runs in
-  `@work(exclusive=True, group="specs-load")` via `asyncio.to_thread`, and every
-  post-load `query_one` is `NoMatches`-guarded. Two problem states contribute a
-  fix step — `UNREADABLE` (not valid JSON) and `MISMATCHED` (the file's
-  `model_type` disagrees with its filename; the filename wins). **Zero specs is
-  not a problem**: on a fresh install it is the normal state, so it renders a
-  plain `#specs-empty` note and contributes no step. `enter` on a row opens `spec_detail.py` for
-  that spec, pushed as an **instance** (the screen is per spec), so no `enter`
-  on this page is a dead key.
-  **`n` creates:** `action_new_spec` runs a `@work(exclusive=True,
-  group="new-spec")` worker that `push_screen_wait`s a `NewSpecModal` and, on a
-  non-`None` return, notifies, `recompose`s, reloads, and hands focus to the
-  **new** row rather than row one (`_focus_after_load`). `exclusive` is what
-  stops a fast double `n` stacking two modals.
-  It reads `self.app.specs_dir`, a path derived from the config *path* rather
-  than its contents, so the page lists and works identically in every config
-  state.
 - `spec_detail.py` — `SpecDetailScreen(model_type, path)`, the per-spec detail
   view opened by `enter` on a spec row. Not in `SCREENS` (see Conventions).
   Summarizes each root field in a non-focusable `FieldSummary` box — Armature
@@ -412,9 +391,7 @@ in the app (analogous to a route in a web app).
 - **A detail screen reads app-level state, it does not take constructor args.**
   That is what keeps every screen pushable by name from `SCREENS`. Detail
   screens assume `self.app.settings` is valid: the dashboard only links to the
-  config-derived pages when it is, so they carry no `None` fallback. `specs.py`
-  reads no settings at all — only `self.app.specs_dir` — so it works in every
-  config state.
+  config-derived pages when it is, so they carry no `None` fallback.
   `spec_detail.py`, `spec_screen.py`, `armature_form.py`, `mesh_roles_form.py`,
   `mesh_role_form.py`, `modifiers_form.py` and `model_report.py` are the
   named exemptions: they are *per spec* (or per model), with no app-level "current spec" to read, so they take
