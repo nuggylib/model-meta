@@ -26,13 +26,12 @@ from model_meta.tui.screens.spec_screen import SpecScreen
 from model_meta.tui.templates.layout import Layout
 from model_meta.tui.widgets.labeled_field import LabeledField
 from model_meta.tui.widgets.option_list_container import (
-    ListEntry,
-    ListOption,
     ListTab,
     OptionListContainer,
     OptionsListContainerConfig,
 )
 from model_meta.tui.widgets.section_card import SectionCard
+from model_meta.tui.widgets.split_row_option_list import ListEntry, ListOption
 
 if TYPE_CHECKING:
     from model_meta.app import ModelMetaApp

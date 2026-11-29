@@ -81,6 +81,13 @@ in the screen that owns it.
   saved value. `disabled` passes through, for a screen's edit mode. Styled in `app.tcss` by
   type. Used on `SpecScreen`.
 
+- `split_row_option_list.py` — `SplitRowOptionList(OptionList)`, an
+  `OptionList` built from `ListOption(label, value, detail)` entries: a
+  separator between rows, the option id is `value`, and a `detail` renders
+  `(detail)` in `$secondary` against the right edge while the label truncates
+  to fit. `delimiter` colors each label's text after its last occurrence
+  `$primary`. `set_entries` replaces every row. Shows `enter Select` and
+  `↑↓/jk Move` in the footer. Used by `OptionListContainer`, one per tab.
 - `app_footer.py` — `AppFooter(Footer)`, the footer `Layout` composes: the
   bindings, then a `BlenderStatusLabel` that `watch`es the app's
   `blender_status`. `Footer` recomposes on every bindings change, so the label
