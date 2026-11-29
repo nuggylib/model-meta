@@ -10,7 +10,6 @@ PORT = 7417
 PROTOCOL = 1
 UVS_VERSION = (0, 2, 0)
 MODIFIERS_VERSION = (0, 4, 0)
-DUPLICATES_VERSION = (0, 5, 0)
 TEXTURES_VERSION = (0, 5, 1)
 
 
@@ -116,16 +115,13 @@ class MeshModifiers:
 @dataclass(frozen=True)
 class MeshReport:
     """`weights`, `textures` / `uvs` and `modifiers` answer the plan's targets, in order.
-    `duplicates` holds every same-shape group of scene meshes, fetched only when there are
-    textured targets. An optional list is `None` when the add-on predates its `_ADDED`
-    version."""
+    An optional list is `None` when the add-on predates its `_ADDED` version."""
 
     meshes: list[SceneMesh]
     weights: list[MeshWeight]
     textures: list[MeshTextures] | None
     uvs: list[MeshUvs] | None
     modifiers: list[MeshModifiers] | None
-    duplicates: list[list[str]] | None
 
 
 MeshPlan = Callable[
@@ -230,7 +226,6 @@ _PAGED = {
     "get_mesh_textures": "mesh_textures",
     "get_mesh_uvs": "mesh_uvs",
     "get_mesh_modifiers": "mesh_modifiers",
-    "get_duplicate_meshes": "duplicate_meshes",
 }
 
 # The add-on version that added each request's current shape; an older one leaves its
@@ -239,13 +234,12 @@ _ADDED = {
     "get_mesh_textures": TEXTURES_VERSION,
     "get_mesh_uvs": UVS_VERSION,
     "get_mesh_modifiers": MODIFIERS_VERSION,
-    "get_duplicate_meshes": DUPLICATES_VERSION,
 }
 
 
 class _Fetch:
-    """One revision's pages: the meshes, then the planned weights, textures, UVs,
-    modifiers and duplicates."""
+    """One revision's pages: the meshes, then the planned weights, textures, UVs and
+    modifiers."""
 
     def __init__(self, revision: int, plan: MeshPlan, version: str | None) -> None:
         self.revision = revision
@@ -286,7 +280,6 @@ class _Fetch:
                     ("get_mesh_textures", textured, _targets(textured)),
                     ("get_mesh_uvs", textured, _targets(textured)),
                     ("get_mesh_modifiers", modifiers, _targets(modifiers)),
-                    ("get_duplicate_meshes", textured, {}),
                 )
                 if targets and request_type not in self._unsupported
             ]
@@ -298,7 +291,6 @@ class _Fetch:
             self._optional("get_mesh_textures"),
             self._optional("get_mesh_uvs"),
             self._optional("get_mesh_modifiers"),
-            self._optional("get_duplicate_meshes"),
         )
 
     def _optional(self, kind: str) -> list | None:
@@ -530,18 +522,12 @@ def _mesh_modifiers(item: dict) -> MeshModifiers | None:
     return MeshModifiers(mesh, modifiers) if _is_str_list(modifiers) else None
 
 
-def _duplicates(item: dict) -> list[str] | None:
-    names = item.get("duplicates")
-    return names if _is_str_list(names) else None
-
-
 _ITEMS = {
     "meshes": _scene_mesh,
     "mesh_weights": _mesh_weight,
     "mesh_textures": _mesh_textures,
     "mesh_uvs": _mesh_uvs,
     "mesh_modifiers": _mesh_modifiers,
-    "duplicate_meshes": _duplicates,
 }
 
 
