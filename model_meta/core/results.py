@@ -12,6 +12,7 @@ _RESULTS_KEYS = (
     "spec",
     "armature",
     "mesh_roles",
+    "materials",
     "modifiers",
     "texture_map_overrides",
 )
@@ -243,6 +244,9 @@ _ROLE_KEYS = ("meshes", *_ROLE_CHECKS, "modifiers")
 
 MeshRolesResult = dict[str, MeshRoleResult]
 
+# Material name → map name → that map's check, mirroring the spec's `materials`.
+MaterialsResult = dict[str, dict[str, FieldCheck]]
+
 
 @dataclass(frozen=True)
 class TextureMapOverride:
@@ -278,6 +282,7 @@ class Results(JsonDocument):
     spec: str | None
     armature: ArmatureResult | None = None
     mesh_roles: MeshRolesResult | None = None
+    materials: MaterialsResult | None = None
     modifiers: ModifiersResult | None = None
     texture_map_overrides: dict[str, list[TextureMapOverride]] = field(
         default_factory=dict
@@ -319,6 +324,9 @@ class Results(JsonDocument):
                 name: MeshRoleResult.from_dict(role, where=f"mesh_roles.{name}")
                 for name, role in roles.items()
             }
+        materials = None
+        if "materials" in data:
+            materials = _materials(data["materials"])
         modifiers = None
         if "modifiers" in data:
             modifiers = ModifiersResult.from_dict(data["modifiers"], where="modifiers")
@@ -328,6 +336,7 @@ class Results(JsonDocument):
             spec=spec,
             armature=armature,
             mesh_roles=mesh_roles,
+            materials=materials,
             modifiers=modifiers,
             texture_map_overrides=_overrides(data.get("texture_map_overrides", {})),
             extra=extra,
@@ -341,6 +350,12 @@ class Results(JsonDocument):
             "mesh_roles": None
             if self.mesh_roles is None
             else {name: role.to_dict() for name, role in self.mesh_roles.items()},
+            "materials": None
+            if self.materials is None
+            else {
+                name: {key: check.to_dict() for key, check in maps.items()}
+                for name, maps in self.materials.items()
+            },
             "modifiers": None if self.modifiers is None else self.modifiers.to_dict(),
             "texture_map_overrides": {
                 role: [override.to_dict() for override in overrides]
@@ -358,6 +373,20 @@ class Results(JsonDocument):
 
 def _is_str_list(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _materials(data: object) -> MaterialsResult:
+    if not isinstance(data, dict):
+        raise ValueError("`materials` is not an object.")
+    materials: MaterialsResult = {}
+    for name, maps in data.items():
+        if not isinstance(maps, dict):
+            raise ValueError(f"`materials.{name}` is not an object.")
+        materials[name] = {
+            key: FieldCheck.from_dict(check, where=f"materials.{name}.{key}")
+            for key, check in maps.items()
+        }
+    return materials
 
 
 def _overrides(data: object) -> dict[str, list[TextureMapOverride]]:
