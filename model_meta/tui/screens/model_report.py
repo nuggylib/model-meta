@@ -27,7 +27,7 @@ from model_meta.core.blender_bridge import (
     subscribe_meshes,
 )
 from model_meta.core.blender_connection import BlenderConnection
-from model_meta.core.results import Results, TextureMapOverride
+from model_meta.core.results import Results
 from model_meta.core.spec import (
     ArmatureSpec,
     MaterialsSpec,
@@ -60,8 +60,6 @@ class ModelReportScreen(Layout):
         self._mesh_roles_spec: MeshRolesSpec
         self._materials_spec: MaterialsSpec = {}
         self._modifiers_spec = ModifiersSpec()
-        # The model's last scene report, re-checked when an override is saved.
-        self._report: MeshReport | None = None
         self.description = (
             f"This is your model report for [b $primary]{self.model.name}[/]. Keep this page open while working."
             " It will update each time you save or load a file in Blender."
@@ -107,59 +105,6 @@ class ModelReportScreen(Layout):
             and not self.bridge_connected
         ):
             self._refresh()
-
-    def texture_maps(self, role: str) -> list[str]:
-        return self._mesh_roles_spec[role].texture_maps or []
-
-    def add_texture_map_override(self, role: str, override: TextureMapOverride) -> None:
-        self._change_overrides(role, lambda overrides: [*overrides, override], "saved")
-
-    def replace_texture_map_override(
-        self, role: str, old: TextureMapOverride, new: TextureMapOverride
-    ) -> None:
-        self._swap_override(role, old, [new], "saved")
-
-    def delete_texture_map_override(
-        self, role: str, override: TextureMapOverride
-    ) -> None:
-        self._swap_override(role, override, [], "deleted")
-
-    def _swap_override(
-        self,
-        role: str,
-        old: TextureMapOverride,
-        new: list[TextureMapOverride],
-        done: str,
-    ) -> None:
-        def swap(overrides: list[TextureMapOverride]) -> list[TextureMapOverride]:
-            if old not in overrides:
-                raise ValueError(f"override '{old.name}' is no longer in it")
-            index = overrides.index(old)
-            return [*overrides[:index], *new, *overrides[index + 1 :]]
-
-        self._change_overrides(role, swap, done)
-
-    def _change_overrides(
-        self,
-        role: str,
-        change: Callable[[list[TextureMapOverride]], list[TextureMapOverride]],
-        done: str,
-    ) -> None:
-        def apply(results: Results) -> Results:
-            current = results.texture_map_overrides
-            updated = {**current, role: change(current.get(role, []))}
-            return replace(
-                results,
-                texture_map_overrides={n: o for n, o in updated.items() if o},
-            )
-
-        if not self._update(apply):
-            return
-        if self._report is None:
-            self.notify(f"Override {done}. It's checked when Blender next saves.")
-            return
-        self._check_mesh_roles(self._report)
-        self.notify(f"Override {done} and checked.")
 
     @work(exclusive=True, group="blender-check")
     async def _refresh(self) -> None:
@@ -211,7 +156,6 @@ class ModelReportScreen(Layout):
             )
 
     def _check_mesh_roles(self, report: MeshReport) -> None:
-        self._report = report
         roles = mesh_roles.evaluate(self._mesh_roles_spec, self._materials_spec, report)
         checked_materials = materials.evaluate(self._materials_spec, report)
         # An add-on before 0.4.0: keep the stored modifier results.

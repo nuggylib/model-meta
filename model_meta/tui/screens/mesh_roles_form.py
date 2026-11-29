@@ -376,8 +376,6 @@ class MeshRolesFormScreen(Screen):
             else:
                 weight = mesh_roles.format_weight(role.weight)
             lines.append((f"weight: {weight}", 1))
-            maps = role.texture_maps
-            lines.append((f"texture_maps: {', '.join(maps) if maps else 'none'}", 1))
             if role.material_slots:
                 slots_text = mesh_roles.format_material_slots(role.material_slots)
                 lines.append((f"material_slots: {slots_text}", 1))

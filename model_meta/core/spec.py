@@ -16,7 +16,6 @@ _ROLE_KEYS = (
     "vtx_grp",
     "count",
     "weight",
-    "texture_maps",
     "material_slots",
 )
 _TEXTURE_MAP_KEYS = ("expected_meshes",)
@@ -28,7 +27,6 @@ class MeshRole:
     mesh_regex: str | None = None
     count: int | None = None
     weight: float | None = None
-    texture_maps: list[str] | None = None
     material_slots: list[str] = field(default_factory=list)
     extra: dict[str, object] = field(default_factory=dict)
 
@@ -42,7 +40,6 @@ class MeshRole:
             mesh_regex=_role_str(data, "mesh_regex"),
             count=_role_count(data),
             weight=_role_weight(data),
-            texture_maps=_role_str_list(data, "texture_maps"),
             material_slots=_role_str_list(data, "material_slots") or [],
             extra=_extra(data, _ROLE_KEYS),
         )
@@ -53,7 +50,6 @@ class MeshRole:
             "vtx_grp": self.vtx_grp,
             "count": self.count,
             "weight": self.weight,
-            "texture_maps": self.texture_maps,
             "material_slots": self.material_slots or None,
         }
         present = {key: value for key, value in known.items() if value is not None}

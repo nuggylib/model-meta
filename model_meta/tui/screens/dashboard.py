@@ -54,21 +54,10 @@ _RELINK_REVERSIBLE = (
     "This operation is reversible for this model. You can re-link your model file to"
     " the same spec and the results will be regenerated exactly the same."
 )
-_KEPT_OVERRIDES = (
-    "Model-specific settings aren't cleared, so this model keeps its texture map"
-    " overrides with any spec you link next. Review them below:"
-)
 
 
-def _clear_link_details(results: Results) -> Static:
-    lines = [_RELINK_REVERSIBLE]
-    if results.texture_map_overrides:
-        lines.extend(["", _KEPT_OVERRIDES, "", "• texture_map_overrides"])
-        lines.extend(
-            f"  • {role}: {', '.join(override.name for override in overrides)}"
-            for role, overrides in results.texture_map_overrides.items()
-        )
-    return Static(Content.from_markup("[$accent]$text[/]", text="\n".join(lines)))
+def _clear_link_details() -> Static:
+    return Static(Content.from_markup("[$accent]$text[/]", text=_RELINK_REVERSIBLE))
 
 
 class DashboardScreen(Layout):
@@ -269,7 +258,7 @@ class DashboardScreen(Layout):
         app = cast("ModelMetaApp", self.app)
         results_path = Results.path_for(app.results_dir, model)
         try:
-            results = Results.load(results_path)
+            Results.load(results_path)
         except (OSError, ValueError):
             self.notify(
                 f"The results file for {model.name} can't be read.", severity="error"
@@ -279,7 +268,7 @@ class DashboardScreen(Layout):
             "[b]Clear spec for [$primary]$model[/]?[/b]", model=model.name
         )
         confirmed = await app.push_screen_wait(
-            ConfirmModal(question, details=(_clear_link_details(results),))
+            ConfirmModal(question, details=(_clear_link_details(),))
         )
         if not confirmed:
             return

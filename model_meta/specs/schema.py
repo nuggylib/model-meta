@@ -10,8 +10,8 @@ The document has five top-level sections:
 - `armature` — the expected armature object, the bones that must exist, the
   bone-name segment inverses (`.front` ↔ `.rear`), and a parent-pattern →
   child-patterns map using `{n}` placeholders (see `parenting.py`).
-- `mesh_roles` — role name → `mesh_regex`, `vtx_grp`, `count`, `texture_maps`,
-  `weight`, and an optional `material_slots`.
+- `mesh_roles` — role name → `mesh_regex`, `vtx_grp`, `count`, `weight`, and an
+  optional `material_slots`.
 - `materials` — material name → texture map name → `expected_meshes`, the meshes
   expected to use that material and map.
 - `modifiers` — which modifier types are required on skinned meshes, allowed

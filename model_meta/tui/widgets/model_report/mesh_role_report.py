@@ -32,7 +32,6 @@ class MeshRoleReport(VerticalGroup):
         vtx_grp_rows: list[TestRow] = []
         count_rows: list[TestRow] = []
         weight_rows: list[TestRow] = []
-        texture_map_rows: list[TestRow] = []
         uv_unwrap_rows: list[TestRow] = []
         for role in self._mesh_roles_spec:  # remember: role is just the name for the mesh role and is not something in Blender
             result = self._mesh_roles_result.get(role)
@@ -62,14 +61,6 @@ class MeshRoleReport(VerticalGroup):
                         TestResult.of(result.weight.passed),
                     )
                 )
-            if result.texture_maps is not None:
-                texture_map_rows.append(
-                    TestRow(
-                        f"maps > {role}",
-                        "has all textures",
-                        TestResult.of(result.texture_maps.passed),
-                    )
-                )
             if result.uv_unwrap is not None:
                 # A failure without a mesh (an add-on too old for UVs) fails every mesh.
                 failed = {f.get("mesh") for f in result.uv_unwrap.failures}
@@ -89,7 +80,6 @@ class MeshRoleReport(VerticalGroup):
             *vtx_grp_rows,
             *count_rows,
             *weight_rows,
-            *texture_map_rows,
             *uv_unwrap_rows,
         ]
 
@@ -98,7 +88,6 @@ class MeshRoleReport(VerticalGroup):
         vtx_grp_issues: list[str | Content] = []
         count_issues: list[str | Content] = []
         weight_issues: list[str | Content] = []
-        texture_map_issues: list[str | Content] = []
         uv_unwrap_issues: list[str | Content] = []
         for role in self._mesh_roles_spec:
             role_result = self._mesh_roles_result[role]
@@ -131,14 +120,5 @@ class MeshRoleReport(VerticalGroup):
             *vtx_grp_issues,
             *count_issues,
             *weight_issues,
-            *texture_map_issues,
             *uv_unwrap_issues,
         ]
-
-    def _get_duplicate_meshes(self):
-        duplicate_meshes: list[list[str]] = []
-        for role in self._mesh_roles_spec:
-            role_result = self._mesh_roles_result[role]
-            for duplicate in role_result.texture_maps.duplicates:
-                duplicate_meshes.append(duplicate)
-        return duplicate_meshes

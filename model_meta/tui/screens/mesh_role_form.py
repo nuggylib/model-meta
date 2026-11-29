@@ -17,7 +17,7 @@ from textual.screen import Screen
 from textual.widgets import Button, Footer, Header, Input, SelectionList, Static
 
 from model_meta.core.spec import MeshRole, Spec
-from model_meta.specs import mesh_roles, schema, store
+from model_meta.specs import mesh_roles, store
 from model_meta.tui.widgets.field_list import FieldList
 
 _NO_BONES = "Add required bones first."
@@ -28,7 +28,6 @@ _INPUTS = {
     "weight": "#weight",
     "material_slots": "#material-slots",
 }
-_LISTED = (*_REQUIRED, "texture_maps")
 
 
 class MeshRoleFormScreen(Screen[str]):
@@ -53,7 +52,7 @@ class MeshRoleFormScreen(Screen[str]):
     MeshRoleFormScreen #role-status, MeshRoleFormScreen #role-name-view {
         height: auto;
     }
-    MeshRoleFormScreen #role-bones, MeshRoleFormScreen #role-textures {
+    MeshRoleFormScreen #role-bones {
         height: auto;
         max-height: 8;
     }
@@ -85,13 +84,11 @@ class MeshRoleFormScreen(Screen[str]):
                 "mesh_regex",
                 "count",
                 "weight",
-                "texture_maps",
                 "material_slots",
             ]
             | None
         ) = None
         self._field_names: list[str] = []
-        self._texture_choices: list[str] = []
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -126,12 +123,6 @@ class MeshRoleFormScreen(Screen[str]):
                     "", id="role-preview", classes="config-detail", markup=False
                 )
                 yield Button("Save", id="save-vtx-grp", variant="primary")
-            with Vertical(id="texture-maps-editor", classes="editor"):
-                yield Static(
-                    "", id="role-textures-label", classes="config-detail", markup=False
-                )
-                yield SelectionList[str](id="role-textures")
-                yield Button("Save", id="save-texture-maps", variant="primary")
             yield FieldList(
                 "Fields",
                 "No fields.",
@@ -185,8 +176,6 @@ class MeshRoleFormScreen(Screen[str]):
         field = self._field_names[event.index]
         if field == "vtx_grp":
             self._edit_vtx_grp()
-        elif field == "texture_maps":
-            self._edit_texture_maps()
         elif field in _INPUTS:
             self._edit_input(field)
         else:
@@ -214,36 +203,6 @@ class MeshRoleFormScreen(Screen[str]):
         self._ask(required, checked)
         if pattern and not checked:
             self._status(f"Its vtx_grp '{pattern}' matches no required bone.")
-
-    def _edit_texture_maps(self) -> None:
-        if self._editing == "texture_maps":
-            self.query_one("#role-textures").focus()
-            return
-        spec = self._read()
-        if spec is None:
-            return
-        role = spec.mesh_roles.get(self.role)
-        if role is None:
-            self._status(f"'{self.role}' is no longer a mesh role.")
-            return
-        self._close()
-        self._editing = "texture_maps"
-        current = role.texture_maps or []
-        self._texture_choices = mesh_roles.texture_choices(current)
-        self.query_one("#role-textures-label", Static).update(
-            f"Texture maps for '{self.role}'"
-        )
-        checklist = self.query_one("#role-textures", SelectionList)
-        checklist.clear_options()
-        checklist.add_options(
-            [
-                (Text(_texture_label(name)), name, name in current)
-                for name in self._texture_choices
-            ]
-        )
-        checklist.highlighted = 0
-        self.query_one("#texture-maps-editor").display = True
-        checklist.focus()
 
     def _edit_input(
         self, field: Literal["mesh_regex", "count", "weight", "material_slots"]
@@ -284,10 +243,6 @@ class MeshRoleFormScreen(Screen[str]):
             self.query_one("#role-bones", SelectionList).clear_options()
             self.query_one("#role-preview", Static).update("")
             self.query_one("#vtx-grp-editor").display = False
-            self.query_one("#role-fields", FieldList).focus()
-        elif self._editing == "texture_maps":
-            self.query_one("#role-textures", SelectionList).clear_options()
-            self.query_one("#texture-maps-editor").display = False
             self.query_one("#role-fields", FieldList).focus()
         self._editing = None
 
@@ -357,7 +312,7 @@ class MeshRoleFormScreen(Screen[str]):
             return
         if not self._write(self.role, material_slots=slots):
             return
-        self._saved("material_slots" if slots else "texture_maps")
+        self._saved("material_slots" if slots else "weight")
 
     @on(Input.Changed, "#mesh-regex")
     @on(Input.Changed, "#count")
@@ -381,15 +336,6 @@ class MeshRoleFormScreen(Screen[str]):
         if pattern is None or not self._write(self.role, vtx_grp=pattern):
             return
         self._saved("vtx_grp")
-
-    @on(Button.Pressed, "#save-texture-maps")
-    def _on_save_texture_maps(self) -> None:
-        self._status("")
-        checked = self.query_one("#role-textures", SelectionList).selected
-        maps = mesh_roles.order_texture_maps(checked, self._texture_choices)
-        if not self._write(self.role, texture_maps=maps):
-            return
-        self._saved("texture_maps")
 
     def _saved(self, field: str) -> None:
         """Close the editor and re-render with the cursor on `field`."""
@@ -491,7 +437,7 @@ def _field_lines(
 ) -> tuple[list[str], list[tuple[str, int]]]:
     """`key: value` per field, any description beneath; required fields first."""
     slots = ["material_slots"] if role.material_slots else []
-    keys = [*_LISTED, *slots, *role.extra]
+    keys = [*_REQUIRED, *slots, *role.extra]
     lines: list[tuple[str, int]] = []
     for key in keys:
         render = _FIELD_RENDERERS.get(key)
@@ -533,13 +479,6 @@ def _weight_lines(role: MeshRole, required: Sequence[str]) -> list[tuple[str, in
     return [(f"weight: {mesh_roles.format_weight(role.weight)}", 0)]
 
 
-def _texture_maps_lines(
-    role: MeshRole, required: Sequence[str]
-) -> list[tuple[str, int]]:
-    maps = role.texture_maps
-    return [(f"texture_maps: {', '.join(maps) if maps else 'none'}", 0)]
-
-
 def _material_slots_lines(
     role: MeshRole, required: Sequence[str]
 ) -> list[tuple[str, int]]:
@@ -552,7 +491,6 @@ _FIELD_RENDERERS = {
     "vtx_grp": _vtx_grp_lines,
     "count": _count_lines,
     "weight": _weight_lines,
-    "texture_maps": _texture_maps_lines,
     "material_slots": _material_slots_lines,
 }
 
@@ -560,10 +498,6 @@ _FIELD_RENDERERS = {
 def _matches(pattern: str, required: Sequence[str]) -> str:
     matched = mesh_roles.matches(pattern, required)
     return f"matches {', '.join(matched)}" if matched else "matches no required bone"
-
-
-def _texture_label(name: str) -> str:
-    return name if name in schema.TEXTURE_MAPS else f"{name} (not a Godot map)"
 
 
 def _value(value: object) -> str:

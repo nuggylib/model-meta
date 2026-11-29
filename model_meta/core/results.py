@@ -14,7 +14,6 @@ _RESULTS_KEYS = (
     "mesh_roles",
     "materials",
     "modifiers",
-    "texture_map_overrides",
 )
 
 
@@ -52,28 +51,6 @@ class FieldCheck:
     def to_dict(self) -> dict:
         warning = {"warning": True} if self.warning else {}
         return {"passed": self.passed, "failures": self.failures, **warning}
-
-
-@dataclass(frozen=True)
-class TextureMapsCheck(FieldCheck):
-    """`duplicates` groups same-shape meshes and doesn't affect `passed`."""
-
-    duplicates: list[list[str]] = field(default_factory=list)
-
-    @classmethod
-    def from_dict(cls, data: object, *, where: str) -> Self:
-        """Raises `ValueError` naming `where` for a malformed check."""
-        check = FieldCheck.from_dict(data, where=where)
-        duplicates = data.get("duplicates", [])
-        if not isinstance(duplicates, list) or not all(
-            _is_str_list(group) for group in duplicates
-        ):
-            raise ValueError(f"`{where}.duplicates` is not a list of name lists.")
-        return cls(check.failures, check.warning, duplicates)
-
-    def to_dict(self) -> dict:
-        duplicates = {"duplicates": self.duplicates} if self.duplicates else {}
-        return {**super().to_dict(), **duplicates}
 
 
 @dataclass(frozen=True)
@@ -180,15 +157,13 @@ class ModifiersResult:
 
 @dataclass(frozen=True)
 class MeshRoleResult:
-    """`meshes` are the names `mesh_regex` matched. A `None` check's field isn't set in
-    the role's spec, and `uv_unwrap` is `None` when `texture_maps` isn't; `modifiers`
-    is `None` until it has run."""
+    """A `None` check didn't run: `uv_unwrap` when no material expects the role's
+    meshes, any other when its field isn't set."""
 
     meshes: list[str]
     count: FieldCheck | None = None
     vtx_grp: FieldCheck | None = None
     weight: FieldCheck | None = None
-    texture_maps: TextureMapsCheck | None = None
     uv_unwrap: UvUnwrapCheck | None = None
     material_slots: FieldCheck | None = None
     modifiers: ModifiersResult | None = None
@@ -236,7 +211,6 @@ _ROLE_CHECKS: dict[str, type[FieldCheck]] = {
     "count": FieldCheck,
     "vtx_grp": FieldCheck,
     "weight": FieldCheck,
-    "texture_maps": TextureMapsCheck,
     "uv_unwrap": UvUnwrapCheck,
     "material_slots": FieldCheck,
 }
@@ -248,34 +222,6 @@ MeshRolesResult = dict[str, MeshRoleResult]
 MaterialsResult = dict[str, dict[str, FieldCheck]]
 
 
-@dataclass(frozen=True)
-class TextureMapOverride:
-    """`meshes` share `name` in place of their own name for `maps`."""
-
-    name: str
-    maps: list[str]
-    meshes: list[str]
-
-    @classmethod
-    def from_dict(cls, data: object, *, where: str) -> Self:
-        """Raises `ValueError` naming `where`."""
-        if not isinstance(data, dict):
-            raise ValueError(f"`{where}` is not an object.")
-        name = data.get("name")
-        if not isinstance(name, str) or not name:
-            raise ValueError(f"`{where}.name` is not a non-empty string.")
-        lists = {key: data.get(key) for key in ("maps", "meshes")}
-        for key, value in lists.items():
-            if not isinstance(value, list) or not all(
-                isinstance(item, str) for item in value
-            ):
-                raise ValueError(f"`{where}.{key}` is not a list of strings.")
-        return cls(name, lists["maps"], lists["meshes"])
-
-    def to_dict(self) -> dict:
-        return {"name": self.name, "maps": self.maps, "meshes": self.meshes}
-
-
 @dataclass
 class Results(JsonDocument):
     model_file: str
@@ -284,9 +230,6 @@ class Results(JsonDocument):
     mesh_roles: MeshRolesResult | None = None
     materials: MaterialsResult | None = None
     modifiers: ModifiersResult | None = None
-    texture_map_overrides: dict[str, list[TextureMapOverride]] = field(
-        default_factory=dict
-    )
     extra: dict[str, object] = field(default_factory=dict)
 
     @staticmethod
@@ -300,7 +243,6 @@ class Results(JsonDocument):
         return type(self)(
             model_file=self.model_file,
             spec=None,
-            texture_map_overrides=self.texture_map_overrides,
             path=self.path,
         )
 
@@ -338,7 +280,6 @@ class Results(JsonDocument):
             mesh_roles=mesh_roles,
             materials=materials,
             modifiers=modifiers,
-            texture_map_overrides=_overrides(data.get("texture_map_overrides", {})),
             extra=extra,
             path=path,
         )
@@ -357,11 +298,6 @@ class Results(JsonDocument):
                 for name, maps in self.materials.items()
             },
             "modifiers": None if self.modifiers is None else self.modifiers.to_dict(),
-            "texture_map_overrides": {
-                role: [override.to_dict() for override in overrides]
-                for role, overrides in self.texture_map_overrides.items()
-            }
-            or None,
         }
         present = {key: value for key, value in known.items() if value is not None}
         return {
@@ -387,18 +323,3 @@ def _materials(data: object) -> MaterialsResult:
             for key, check in maps.items()
         }
     return materials
-
-
-def _overrides(data: object) -> dict[str, list[TextureMapOverride]]:
-    where = "texture_map_overrides"
-    if not isinstance(data, dict):
-        raise ValueError(f"`{where}` is not an object.")
-    overrides = {}
-    for role, items in data.items():
-        if not isinstance(items, list):
-            raise ValueError(f"`{where}.{role}` is not a list.")
-        overrides[role] = [
-            TextureMapOverride.from_dict(item, where=f"{where}.{role}[{index}]")
-            for index, item in enumerate(items)
-        ]
-    return overrides
