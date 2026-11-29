@@ -57,23 +57,6 @@ in the app (analogous to a route in a web app).
   `spec` counts as unlinked: `_linked_specs` leaves it out, and `_open_model`
   asks for a spec (`LinkSpecModal`) and saves it on the reloaded file, so the
   overrides stay.
-- `spec_detail.py` — `SpecDetailScreen(model_type, path)`, the per-spec detail
-  view opened by `enter` on a spec row. Not in `SCREENS` (see Conventions).
-  Summarizes each root field in a non-focusable `FieldSummary` box — Armature
-  shows `Name` (`object_name`, or `not set`) and `Bones` (a count); Mesh roles
-  lists the role names (`items`, numbered, columns of 10; `No mesh roles yet.` when
-  none). Modifiers mirrors the JSON: `Required:` with `skinned_meshes`
-  indented beneath it, then `Allowed`, `Warn`, `Fail`, each via
-  `format_list` (`[]` when empty). It never lists bones or a role's fields; those live on the forms. The spec is one small
-  file, read inline via `Spec.load` and **re-read on
-  `on_screen_resume`** so it reflects what a form wrote. A spec `read` rejects
-  hides every summary, shows the page-level `#spec-unreadable`, and
-  `check_action` disables `e`. `e` (**Edit data**) runs a
-  `@work(exclusive=True, group="edit-data")` worker:
-  `push_screen_wait(EditDataModal())`, then pushes the chosen key's form from
-  `FORMS` with the spec's path.
-  A new root field is one `FIELDS` and one `FORMS` entry in the picker, and one
-  `FieldSummary` with its rows.
 - `spec_screen.py` — `SpecScreen(path)`, a `Layout` page for one spec, pushed
   by `enter` on a row of the dashboard's `#specs-list`. Not in `SCREENS`.
   Titled `Spec > <stem>`. The body is `EditableField`s (so far
@@ -172,11 +155,6 @@ in the app (analogous to a route in a web app).
   `VerticalScroll`, so Save stays reachable in a short terminal. Own
   `Footer`, `q` shadowed. Never name a method `_name` here: `DOMNode` keeps
   the widget's name there.
-- `edit_data_modal.py` — `EditDataModal(ModalScreen[str | None])`: an
-  `OptionList` of spec root fields from `FIELDS` (keys are `schema.skeleton`
-  root keys: Armature, Mesh roles, Modifiers). Returns the key, or `None` on
-  `escape`. `FORMS` maps each key to its form screen, built with the spec path.
-  Writes nothing. Own `Footer`, `q` shadowed — `NewSpecModal`'s shape.
 - `link_spec_modal.py` — `LinkSpecModal(model_name, specs)`, a
   `ModalScreen[str | None]`: an `OptionList` of the given spec names. Returns
   the chosen name, or `None` on `escape`. The caller loads and filters
@@ -188,143 +166,6 @@ in the app (analogous to a route in a web app).
   **No** (focused) and **Yes** buttons, `left`/`right` between them, all in one
   `.centered` group. Yes → `True`; No or `escape` → `False`. Writes nothing.
   `q` shadowed.
-- `armature_form.py` — `ArmatureFormScreen(path)`, a full `Screen` the user
-  stays on to name the armature and add bone after bone. **Read-only until
-  selected:** each field (`#armature-name-view`, `#bone-list`,
-  `#parenting-list`) is a `FieldList`; Enter or a click opens that field's
-  editor (`.editor`, hidden by CSS) and closes any other, discarding its
-  in-progress state unwritten. One editor at a time (`_editing`). Focus opens
-  on `#bone-list`; the name view is one shift-tab away. Parenting with no
-  parentable bones opens nothing and says why in `#bone-status`.
-  **Name:** the `#armature-name` Input replaces its view, prefilled from
-  `object_name`. Enter saves (blank clears, over 63 bytes is rejected) and
-  closes; `escape` closes unsaved.
-  **Bones:** `#bone-editor` sits above the list. Enter in `#bone-name`
-  validates, then asks
-  one `#bone-inverse` question per segment `specs.bones.next_missing` returns
-  (relabeled each time; blank = no inverse). **Full chain first:** answers
-  stay pending until the last one, then one `update_armature` writes them all
-  (dropping pairs this bone wrote before, so a Back re-answer replaces them)
-  and only then are `variants` computed into a pre-checked `#bone-variants`
-  checklist with focus on **Add**. The checklist is skipped when there is
-  nothing to choose. **Write-on-confirm** — no separate Save. `escape` steps
-  back one question mid-bone, clears an idle name field with text, and closes
-  the editor from an empty one. Failures keep the field's text, show
-  `#bone-status`, and write nothing. User-typed names render with
-  `markup=False` (`rich.markup.escape` misses uppercase tags like `[L]`).
-  **Cursor, `a` and rename:** `#bone-list` has a `FieldList` cursor. `a`
-  (`check_action`: only while `#bone-list` has focus) opens Add; Enter on an
-  empty list does too. Enter or a click on a bone opens the same editor as a
-  rename (`_original`; `#bone-name-label` reads `Rename '<name>'`): the add
-  rules minus its own name, inverse questions for new segments, **no variant
-  checklist**, then one `store.rename_bone` write, close, cursor on the bone.
-  `#bone-status` then names parenting keys and mesh roles that matched the old
-  name but not the new one (`stale_keys` / `stale_roles`) — never rewritten.
-  The `#parenting-list` rows whose pattern `is_stale` are marked red
-  (`FieldList.marked`) while that warning shows: `_status` clears the marks.
-  `escape` in a rename steps back a question, then closes unsaved.
-  **Delete:** `x` (`check_action`: `#bone-list` focused and non-empty) runs a
-  `@work(exclusive=True, group="delete-bone")` worker that
-  `push_screen_wait`s a `ConfirmModal`. Yes closes any open editor unwritten,
-  then `store.delete_bone` removes only that bone; the cursor keeps its index
-  (clamped). `#bone-status` then names parenting keys and mesh roles that
-  matched the bone and now match no bone (`unmatched_keys` /
-  `unmatched_roles`, never rewritten), and those `#parenting-list` rows are
-  marked red until `_status` clears them — the rename warning's shape, sharing
-  `_references`. No or `escape` changes nothing.
-  **Two columns** under the name/status: bones on the left, parenting on the
-  right. **Parenting:** `#parenting-editor` sits above the list.
-  `#parent-bones` is a checklist of `required_bones`; **Choose children**
-  hides `#parent-picker` and mounts an unchecked `#child-bones` of eligible
-  bones (not a checked parent, not already parented, not an ancestor), a
-  `#parenting-preview`, and **Add**. Preview and Add both call
-  `specs.parenting.infer` on a fresh read, so the preview is what gets written;
-  an unpairable child shows its reason in both. `escape` steps back: children →
-  parents (checks kept) → clears checks → closes. With no editor open,
-  `escape` leaves. `#parenting-list` and the preview are nested: each key,
-  then its child patterns indented beneath it.
-  Never name an attribute `_parent` here — it shadows Textual's `DOMNode._parent`.
-- `mesh_roles_form.py` — `MeshRolesFormScreen(path)`, the form for adding
-  mesh roles and opening one. Read-only `#role-list` (a `FieldList` with
-  `cursor=True`: each role, its `mesh_regex`, `vtx_grp`, `count`, `weight`
-  and `texture_maps` indented, then `material_slots` only when non-empty;
-  `texture_maps: none` and `material_slots` are never marked). With no `required_bones`
-  Add doesn't open, and `#role-status` says why.
-  **Add** (`a`, or Enter on an empty list): Enter in `#role-name` validates
-  the name and reveals `#role-bones-question` — a `#role-bones` checklist
-  refilled from a fresh read, a live `#role-preview` of
-  `mesh_roles.infer_vtx_grp` (or why none fits), a required `#role-regex`
-  Input (`validate_mesh_regex`, trimmed), a required `#role-count` Input
-  (`parse_count`), a required `#role-weight` Input (`parse_weight`; blank is
-  an error, never `0`), and `#confirm-role` (**Add**, or Enter in any of the
-  three Inputs), which writes all four via `add_mesh_role` and returns to an
-  empty `#role-name`. Checks run bones → regex → count → weight; the first
-  failure gets the status and focus. A missing `mesh_regex`, `count` or
-  `weight` line is `marked`; `weight: 0.0` is set, never marked.
-  `escape`: hide the question → clear the name → close → leave.
-  **Open** (Enter or a click on a role): a fresh read (a role gone by hand is
-  reported, nothing pushed), any Add is discarded unwritten, then
-  `_open_role`, a `@work(exclusive=True, group="role-view")` worker,
-  `push_screen_wait`s `MeshRoleFormScreen` and puts the cursor on the name it
-  returns. Failures keep text and checks and write nothing. No typed pattern.
-  **Delete:** `x` (`check_action`: `#role-list` focused and non-empty; the
-  only gated key here) runs a `@work(exclusive=True, group="delete-role")`
-  worker that `push_screen_wait`s a `ConfirmModal`. Yes discards any Add
-  unwritten, then `store.delete_mesh_role` removes only that role; the cursor
-  keeps its index (clamped). One-and-done: nothing else names a role, so
-  there is no warning — unlike the bone delete. No or `escape` changes nothing.
-  `q` shadowed.
-- `mesh_role_form.py` — `MeshRoleFormScreen(path, name)`, one mesh role,
-  dismissed with its **current** name. The name is the attribute `role`:
-  `DOMNode` already owns `name`. **Read-only until selected**, the armature
-  form's shape: `#role-name-view` (a `FieldList`) swaps for a prefilled
-  `#role-name` Input whose Enter renames alone (`update_mesh_role` with no
-  field changes; the add rules minus its own name). `#role-fields` (cursor) lists
-  every field the role holds as one `key: value` line, with a muted
-  description line beneath where one helps (`_field_lines`; the depth-1
-  `.field-list-child` row, `$text-muted`). The required `mesh_regex`,
-  `vtx_grp`, `count` and `weight` are always listed first (`not set` when
-  absent); `vtx_grp` is described by the bones it `matches`, and a missing
-  `mesh_regex`, `count` or `weight` is `marked` red with a `required` line.
-  `weight` `0.0` is set, not missing: test `is None`, never truthiness.
-  Enter on `mesh_regex`, `count` or `weight` opens its prefilled Input
-  (`#mesh-regex` / `#count` / `#weight`, one `_edit_input` keyed by
-  `_INPUTS`; weight is shown and prefilled via `format_weight`) whose Enter
-  writes it alone (`validate_mesh_regex` / `parse_count` / `parse_weight`,
-  trimmed). Enter on `vtx_grp` opens
-  `#vtx-grp-editor`: required bones pre-checked with its matches, live
-  preview, **Save** writes the pattern alone. `texture_maps` is always listed
-  after them (`none` when absent or `[]`, never marked). Enter opens
-  `#texture-maps-editor`, a checklist of `schema.TEXTURE_MAPS` plus any
-  unknown names the role holds (pre-checked, labelled `(not a Godot map)`).
-  **Save** writes the checked names alone, in `order_texture_maps` order.
-  `material_slots` is **optional and hidden until set**: listed after
-  `texture_maps` only when non-empty (absent and `[]` both hide it, and it is
-  never an "other" field), never marked. `m` (footer **Material slots**)
-  opens `#material-slots` from any focus but an Input, which takes `m` as
-  text; Enter on its row does too once set. It's a comma-separated Input
-  (`format_material_slots` prefill, `parse_material_slots` on Enter); saving
-  blank removes the key and drops the cursor to `texture_maps`. `_show` marks
-  only the required `_INPUTS`.
-  Other fields say they can't be edited yet. One editor at a time;
-  `escape` closes it unsaved, else leaves. Failures keep text and checks and
-  write nothing. `q` shadowed.
-- `modifiers_form.py` — `ModifiersFormScreen(path)`, the spec's `modifiers`.
-  `MeshRoleFormScreen`'s shape minus the name editor and the return value.
-  `#modifier-fields` (cursor) lists `required.skinned_meshes`, `allowed`,
-  `warn` and `fail` as `key: format_list(...)`, each with a muted description
-  beneath, then hand-written `required.<key>` and `modifiers` extras as
-  `key: value` lines that can't be edited yet. Nothing is marked.
-  Enter on a list opens `#modifiers-editor`, one shared `#modifier-choices`
-  checklist relabeled `<key> modifiers`, read fresh: `modifiers.choices`, the
-  list pre-checked, each name tagged `(not a listed modifier)` and/or by its
-  `conflicts` (`(required)` when editing `fail`, else `(in warn, fail)`).
-  Enter on the open list refocuses it; another list discards it unwritten.
-  **Save** writes through `store.update_modifiers` with `modifiers.assign`,
-  closes, keeps the cursor, and reports `Modifiers saved.` plus any moves
-  (`Moved X, Y out of warn; Z out of fail.`), computed against the fresh read.
-  Failures keep the checks and write nothing. `escape` closes the checklist
-  unsaved, else leaves. `q` shadowed.
 - `godot_detail.py` — the other detail screen (`godot-detail` in `SCREENS`).
   Still a **placeholder**: it renders the configured value it owns plus a
   `#placeholder-note`. It exists so navigation is uniform and no `enter` is a
@@ -392,9 +233,7 @@ in the app (analogous to a route in a web app).
   That is what keeps every screen pushable by name from `SCREENS`. Detail
   screens assume `self.app.settings` is valid: the dashboard only links to the
   config-derived pages when it is, so they carry no `None` fallback.
-  `spec_detail.py`, `spec_screen.py`, `armature_form.py`, `mesh_roles_form.py`,
-  `mesh_role_form.py`, `modifiers_form.py` and `model_report.py` are the
-  named exemptions: they are *per spec* (or per model), with no app-level "current spec" to read, so they take
+  `spec_screen.py` and `model_report.py` are the named exemptions: they are *per spec* (or per model), with no app-level "current spec" to read, so they take
   the spec as a constructor argument and are **not** registered in `SCREENS` — the
   `SetupWizard` / `NewSpecModal` shape, minus the return value. Adding a
   `current_spec` to app state would be persisting a selected spec, which nothing

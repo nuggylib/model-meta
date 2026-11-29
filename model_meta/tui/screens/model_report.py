@@ -42,8 +42,6 @@ from model_meta.tui.widgets.model_report.reports import Reports
 
 
 class ModelReportScreen(Layout):
-    """Pushed as an instance, like `SpecDetailScreen`: it is per model and spec."""
-
     is_refreshing: reactive[bool] = reactive(False)
     blender_running: reactive[bool | None] = reactive(None)
     bridge_connected: reactive[bool] = reactive(False)

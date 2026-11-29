@@ -8,9 +8,7 @@ The Textual UI layer: everything the user sees and interacts with.
 - `widgets/` — reusable widgets screens are assembled from (`SectionCard`, the
   focusable dashboard section; `SelectableRow`, the focusable row the Specs
   screen lists specs in; `FixPanel`, the "how to fix
-  issues" block; `FieldSummary`, the per-root-field box on the spec detail
-  screen; `FieldList`, the selectable read-only field on the armature,
-  mesh-roles, mesh-role and modifiers forms).
+  issues" block).
 - `theme.py` — `MCNUGGIES`, the app's Textual `Theme`, registered and set in
   `ModelMetaApp.on_mount`. Only `primary` (`#C003FF`, the studio color) is set.
   The other colors are listed commented out until each is picked against the

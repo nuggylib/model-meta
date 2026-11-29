@@ -45,6 +45,5 @@ Use this skill whenever you are about to run `pytest` locally in this repo.
 Request: "Change how `model_meta/specs/bones.py` splits a bone name."
 
 ```
-uv run pytest -q tests/test_bones.py tests/test_mesh_roles.py tests/test_armature_form.py \
-  tests/test_spec_detail_screen.py
+uv run pytest -q tests/test_bones.py tests/test_mesh_roles.py
 ```
