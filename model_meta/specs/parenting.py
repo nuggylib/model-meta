@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Collection, Mapping, Sequence
 
 # Blender rejects an empty bone name, so this key can never be a real parent.
@@ -98,49 +97,3 @@ def set_parent(
     moved = [b for b in bones(required) if b in children]
     result = {p: [b for b in c if b not in children] for p, c in required.items()}
     return {**result, parent: [*result.get(parent, []), *moved]}
-
-
-# Mesh roles' `vtx_grp` patterns still use these until mesh roles name exact bones.
-
-_PLACEHOLDER = re.compile(r"^\{\d+\}$")
-
-
-def is_placeholder(part: str) -> bool:
-    """Whether one dot-separated part of a pattern is a `{n}` placeholder."""
-    return bool(_PLACEHOLDER.match(part))
-
-
-def match(
-    pattern: str, name: str, bound: Mapping[str, str] | None = None
-) -> dict[str, str] | None:
-    """The placeholder bindings that make `pattern` match `name`, or `None`."""
-    pattern_parts = pattern.split(".")
-    name_parts = name.split(".")
-    if len(pattern_parts) != len(name_parts) or pattern_parts[0] != name_parts[0]:
-        return None
-    bindings = dict(bound or {})
-    for part, segment in zip(pattern_parts[1:], name_parts[1:], strict=True):
-        if is_placeholder(part):
-            if bindings.setdefault(part, segment) != segment:
-                return None
-        elif part != segment:
-            return None
-    return bindings
-
-
-def generalize(names: Sequence[str]) -> str | None:
-    """`names` with `{n}` wherever they differ, or `None` if bases or lengths do."""
-    split = [name.split(".") for name in names]
-    if len({len(parts) for parts in split}) != 1:
-        return None
-    parts = []
-    count = 0
-    for values in zip(*split, strict=True):
-        if len(set(values)) == 1:
-            parts.append(values[0])
-        else:
-            count += 1
-            parts.append(f"{{{count}}}")
-    if is_placeholder(parts[0]):
-        return None
-    return ".".join(parts)

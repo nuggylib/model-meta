@@ -11,52 +11,52 @@ _SPEC_KEYS = ("model_type", "armature", "mesh_roles", "materials", "modifiers")
 _ARMATURE_KEYS = ("object_name", "required_bones", "bone_name_inverses")
 _MODIFIERS_KEYS = ("required", "allowed", "warn", "fail")
 _REQUIRED_KEYS = ("skinned_meshes",)
-_ROLE_KEYS = (
-    "mesh_regex",
-    "vtx_grp",
-    "count",
-    "weight",
-    "material_slots",
-)
+_ROLE_MESH_KEYS = ("mesh", "vtx_grp", "weight", "material_slots")
 _TEXTURE_MAP_KEYS = ("expected_meshes",)
 
 
 @dataclass
-class MeshRole:
-    vtx_grp: str | None = None
-    mesh_regex: str | None = None
-    count: int | None = None
-    weight: float | None = None
+class RoleMesh:
+    mesh: str
+    vtx_grp: str
+    weight: float
     material_slots: list[str] = field(default_factory=list)
     extra: dict[str, object] = field(default_factory=dict)
 
     @classmethod
-    def from_dict(cls, data: object) -> Self:
-        """Raises `ValueError` for a malformed role. `None` fields were absent."""
+    def from_dict(cls, data: object, where: str) -> Self:
+        """Raises `ValueError` for a malformed entry. Only `material_slots` is optional."""
         if not isinstance(data, dict):
-            raise ValueError("`mesh_roles` is not a map of objects.")
+            raise ValueError(f"`{where}` is not an object.")
+        weight = data.get("weight")
+        if not isinstance(weight, (int, float)) or isinstance(
+            weight, bool
+        ):  # bool is an int
+            raise ValueError(f"`{where}.weight` is not a number.")
+        material_slots = data.get("material_slots", [])
+        if not _is_str_list(material_slots):
+            raise ValueError(f"`{where}.material_slots` is not a list of strings.")
         return cls(
-            vtx_grp=_role_str(data, "vtx_grp"),
-            mesh_regex=_role_str(data, "mesh_regex"),
-            count=_role_count(data),
-            weight=_role_weight(data),
-            material_slots=_role_str_list(data, "material_slots") or [],
-            extra=_extra(data, _ROLE_KEYS),
+            mesh=_required_str(data, where, "mesh"),
+            vtx_grp=_required_str(data, where, "vtx_grp"),
+            weight=weight,
+            material_slots=material_slots,
+            extra=_extra(data, _ROLE_MESH_KEYS),
         )
 
     def to_dict(self) -> dict:
-        known = {
-            "mesh_regex": self.mesh_regex,
+        slots = {"material_slots": self.material_slots} if self.material_slots else {}
+        return {
+            "mesh": self.mesh,
             "vtx_grp": self.vtx_grp,
-            "count": self.count,
             "weight": self.weight,
-            "material_slots": self.material_slots or None,
+            **slots,
+            **self.extra,
         }
-        present = {key: value for key, value in known.items() if value is not None}
-        return {**present, **self.extra}
 
 
-MeshRolesSpec = dict[str, MeshRole]
+# Role name → the meshes that role expects, in spec order.
+MeshRolesSpec = dict[str, list[RoleMesh]]
 
 
 @dataclass
@@ -195,7 +195,7 @@ class ModifiersSpec:
 class Spec(JsonDocument):
     model_type: str | None = None
     armature: ArmatureSpec = field(default_factory=ArmatureSpec)
-    mesh_roles: dict[str, MeshRole] = field(default_factory=dict)
+    mesh_roles: MeshRolesSpec = field(default_factory=dict)
     materials: MaterialsSpec = field(default_factory=dict)
     modifiers: ModifiersSpec = field(default_factory=ModifiersSpec)
     extra: dict[str, object] = field(default_factory=dict)
@@ -215,14 +215,11 @@ class Spec(JsonDocument):
         model_type = data.get("model_type")
         if model_type is not None and not isinstance(model_type, str):
             raise ValueError("`model_type` is not a string.")
-        roles = data.get("mesh_roles", {})
-        if not isinstance(roles, dict):
-            raise ValueError("`mesh_roles` is not a map of objects.")
         return cls(
             path=path,
             model_type=model_type,
             armature=ArmatureSpec.from_dict(data.get("armature", {})),
-            mesh_roles={name: MeshRole.from_dict(role) for name, role in roles.items()},
+            mesh_roles=_mesh_roles(data.get("mesh_roles", {})),
             materials=_materials(data.get("materials", {})),
             modifiers=ModifiersSpec.from_dict(data.get("modifiers", {})),
             extra=_extra(data, _SPEC_KEYS),
@@ -234,7 +231,8 @@ class Spec(JsonDocument):
             **model_type,
             "armature": self.armature.to_dict(),
             "mesh_roles": {
-                name: role.to_dict() for name, role in self.mesh_roles.items()
+                name: [mesh.to_dict() for mesh in meshes]
+                for name, meshes in self.mesh_roles.items()
             },
             "materials": {
                 name: {key: texture_map.to_dict() for key, texture_map in maps.items()}
@@ -245,38 +243,25 @@ class Spec(JsonDocument):
         }
 
 
-def _role_str(data: dict, key: str) -> str | None:
-    if key not in data:
-        return None
-    if not isinstance(data[key], str):
-        raise ValueError(f"A mesh role's `{key}` is not a string.")
-    return data[key]
+def _mesh_roles(data: object) -> MeshRolesSpec:
+    if not isinstance(data, dict):
+        raise ValueError("`mesh_roles` is not a map of lists.")
+    roles: MeshRolesSpec = {}
+    for name, meshes in data.items():
+        if not isinstance(meshes, list):
+            raise ValueError(f"`mesh_roles.{name}` is not a list of objects.")
+        roles[name] = [
+            RoleMesh.from_dict(mesh, f"mesh_roles.{name}[{index}]")
+            for index, mesh in enumerate(meshes)
+        ]
+    return roles
 
 
-def _role_count(data: dict) -> int | None:
-    if "count" not in data:
-        return None
-    count = data["count"]
-    if not isinstance(count, int) or isinstance(count, bool):  # bool is an int
-        raise ValueError("A mesh role's `count` is not a whole number.")
-    return count
-
-
-def _role_weight(data: dict) -> float | None:
-    if "weight" not in data:
-        return None
-    weight = data["weight"]
-    if not isinstance(weight, (int, float)) or isinstance(weight, bool):
-        raise ValueError("A mesh role's `weight` is not a number.")
-    return weight
-
-
-def _role_str_list(data: dict, key: str) -> list[str] | None:
-    if key not in data:
-        return None
-    if not _is_str_list(data[key]):
-        raise ValueError(f"A mesh role's `{key}` is not a list of strings.")
-    return data[key]
+def _required_str(data: dict, where: str, key: str) -> str:
+    value = data.get(key)
+    if not isinstance(value, str):
+        raise ValueError(f"`{where}.{key}` is not a string.")
+    return value
 
 
 def _materials(data: object) -> MaterialsSpec:

@@ -103,13 +103,16 @@ storage, and connections to the external apps Model Meta validates against.
   `create()` re-parse `to_dict()` through `from_dict()` before touching disk, so
   a field set to the wrong type raises instead of being written.
 - `spec.py` — the spec document: `Spec(JsonDocument)` holding `model_type`, an
-  `Armature`, `mesh_roles: dict[str, MeshRole]` and `Modifiers`. `from_dict` carries every
+  `Armature`, `mesh_roles: MeshRolesSpec` and `Modifiers`. `from_dict` carries every
   shape check and error message. `Spec.path_for(specs_dir, model_type)` raises
   `ValueError` unless `naming.validate` passes and the name is already
   normalized.
-  - `MeshRole`: a `None` field was absent and is omitted on write; an empty
-    `material_slots` is omitted too. Keys are written as `mesh_regex`,
-    `vtx_grp`, `count`, `weight`, `texture_maps`, `material_slots`.
+  - `MeshRolesSpec`: role name → a list of `RoleMesh`, one per mesh the role
+    expects. A `RoleMesh` requires `mesh` (the exact mesh name), `vtx_grp` (the
+    exact vertex group every vertex must be in) and `weight` (the weight every
+    vertex must have there). `material_slots` is optional and left out on
+    write when empty. Keys are written as `mesh`, `vtx_grp`, `weight`,
+    `material_slots`. Errors name the entry, e.g. `mesh_roles.body[0].weight`.
   - `ArmatureSpec`: absent keys default (`""`, `{}`) and are written on save.
     `required_bones` maps each expected parent to its exact children and must
     pass `parenting.problem` on every load and save. `bones` flattens it.
@@ -126,7 +129,7 @@ storage, and connections to the external apps Model Meta validates against.
   spec's `model_type`, or `None` when the model isn't linked, omitted on
   write), then one check result per spec root
   field, written in this order: `armature` (an `ArmatureResult`),
-  `mesh_roles` (role name → `MeshRoleResult`) and `modifiers` (a
+  `mesh_roles` (role name → a `RoleMeshResult` list) and `modifiers` (a
   `ModifiersResult`). A `None` check was never run and is omitted on write. A
   present one must be well formed (a `null` is rejected). It is the source of
   truth for the dashboard's icons: a new check is a field here.
@@ -147,16 +150,16 @@ storage, and connections to the external apps Model Meta validates against.
   armature, to every bone it lists. `passed` is `exists` with both
   lists empty.
   `mesh_roles` is a `MeshRolesResult`, an alias for `dict[str,
-  MeshRoleResult]`. `MeshRoleResult` is one role's result: `meshes` (the
-  names `mesh_regex` matched), then one field per spec role field it checks:
-  `count`, `vtx_grp`, `weight`, `texture_maps` (a `TextureMapsCheck`),
-  `uv_unwrap` (a `UvUnwrapCheck`) and `material_slots`. Each one is `None`
-  when the spec doesn't set that field. `uv_unwrap` isn't a spec field: it is
-  set exactly when `texture_maps` is, since baked maps need unwrapped UVs.
-  Then come that role's own `modifiers` and `extra`. It's written as
-  `{"meshes": [...], "<field>": {"passed", "failures"}, ..., "modifiers":
-  {...}}`, leaving out the `None` ones. `checks` maps each set field's name
-  to its check, in spec order.
+  list[RoleMeshResult]]`: each role's list lines up with its spec entries, one
+  `RoleMeshResult` per `RoleMesh`. A `RoleMeshResult` holds `mesh` (the
+  entry's expected name), `exists` (whether the scene has it), then its
+  checks in spec order: `vtx_grp` and `weight` (always run, since the spec
+  requires them), `uv_unwrap` (a `UvUnwrapCheck`, `None` unless a material
+  expects the mesh) and `material_slots` (`None` when the entry lists none).
+  Then come that mesh's own `modifiers` and `extra`. It's written as
+  `{"mesh", "exists", "<check>": {"passed", "failures"}, ..., "modifiers":
+  {...}}`, leaving out the `None` ones. `checks` maps each run check's name
+  to it, in spec order.
   `ModifiersResult(required, warn, fail)` is written as `{"required":
   {"skinned_meshes": <check>}, "warn": <check>, "fail": <check>}`.
   `FieldCheck.passed` is derived from `failures` being empty, so it can't
@@ -168,7 +171,7 @@ storage, and connections to the external apps Model Meta validates against.
   `warnings`, one fact dict per mesh still on a default UV map. It's always
   written and doesn't affect `passed`. Failures are fact dicts,
   stored as given. Every class's `from_dict(data, where=)` raises
-  `ValueError` naming the dotted path, e.g. `mesh_roles.wheels.count.passed`.
+  `ValueError` naming the dotted path, e.g. `mesh_roles.wheels[0].weight.passed`.
   `checks.mesh_roles.evaluate` and `checks.modifiers.evaluate` build them.
   `Results.path_for(results_dir,
   model_file)` names it `<model stem>-<8-hex sha1 of the path>.json`, so

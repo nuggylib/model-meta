@@ -123,7 +123,7 @@ in the app (analogous to a route in a web app).
   `@work(exclusive=True, group="blender-check")` worker runs both
   `core.blender_bridge` subscriptions in one `asyncio.TaskGroup`, each through
   `_follow(messages, check)`: `subscribe_armatures` with `_check_armature`,
-  and `subscribe_meshes(partial(mesh_roles.plan, roles))` with
+  and `subscribe_meshes(partial(mesh_roles.plan, roles, materials))` with
   `_check_mesh_roles`. Each message sets `bridge_connected` and
   `blender_running`. Each `OpenFile` sets
   `wrong_file` unless its path is the model (`Path.samefile`, so a symlink or
@@ -131,10 +131,9 @@ in the app (analogous to a route in a web app).
   wrong). A connection's results are checked only once that connection's
   own `OpenFile` has confirmed the model is open. The armature check stores
   `checks.armature.evaluate(armature, armatures)` with the spec's `Armature`.
-  The mesh check stores `checks.mesh_roles.evaluate(roles, report,
-  overrides)`, with the `texture_map_overrides` of the loaded `results`, then
-  `checks.modifiers.evaluate` over those roles: the root `modifiers` and each
-  role's. A report with no `modifiers` (an add-on before 0.4.0) saves the
+  The mesh check stores `checks.mesh_roles.evaluate(roles, materials,
+  report)` and `checks.materials.evaluate`, then `checks.modifiers.evaluate`
+  over those roles: the root `modifiers` and each role entry's. A report with no `modifiers` (an add-on before 0.4.0) saves the
   roles alone and keeps the stored modifier results. Both go
   through `_save(**fields)`, a `replace` passed to `_update(change)`: load
   right before, apply `change`, save only when something changed (other keys

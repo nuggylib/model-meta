@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 
-from model_meta.checks.materials import expected_meshes
+from model_meta.checks.materials import NO_MESH, expected_meshes
 from model_meta.core.blender_bridge import (
     UVS_VERSION,
     MeshReport,
@@ -16,43 +15,44 @@ from model_meta.core.blender_bridge import (
 )
 from model_meta.core.results import (
     FieldCheck,
-    MeshRoleResult,
     MeshRolesResult,
+    RoleMeshResult,
     UvUnwrapCheck,
 )
-from model_meta.core.spec import MaterialsSpec, MeshRole
-from model_meta.specs import parenting
+from model_meta.core.spec import MaterialsSpec, MeshRolesSpec, RoleMesh
 
-NO_MESHES = "no meshes matched"
 OLD_UVS_ADDON = f"add-on before {'.'.join(map(str, UVS_VERSION))}"
 NO_UV_MAP = "no uv map"
+NO_VERTEX_GROUP = "no vertex group"
 
 
 def plan(
-    roles: Mapping[str, MeshRole],
+    roles: MeshRolesSpec,
     materials: MaterialsSpec,
     meshes: Sequence[SceneMesh],
 ) -> tuple[list[WeightTarget], list[MeshTarget], list[MeshTarget]]:
     """The bridge targets `evaluate` needs, deduped: weights, one target per mesh a
-    material expects, and one per matched mesh."""
+    material expects, and one per role mesh in the scene."""
+    scene = {mesh.name: mesh for mesh in meshes}
     weights: dict[WeightTarget, None] = {}
-    matched_names: dict[str, None] = {}
-    for role in roles.values():
-        matched, _ = _matched(role, meshes)
-        for mesh in matched:
-            matched_names[mesh.name] = None
-            if role.weight is not None and role.vtx_grp is not None:
-                for group in _groups(role.vtx_grp, mesh):
-                    weights[WeightTarget(mesh.name, group, role.weight)] = None
+    present: dict[str, None] = {}
+    for entries in roles.values():
+        for entry in entries:
+            mesh = scene.get(entry.mesh)
+            if mesh is None:
+                continue
+            present[mesh.name] = None
+            if entry.vtx_grp in mesh.vertex_groups:
+                weights[_weight_target(entry)] = None
     return (
         list(weights),
         [MeshTarget(mesh) for mesh in expected_meshes(materials)],
-        [MeshTarget(mesh) for mesh in matched_names],
+        [MeshTarget(mesh) for mesh in present],
     )
 
 
 def evaluate(
-    roles: Mapping[str, MeshRole],
+    roles: MeshRolesSpec,
     materials: MaterialsSpec,
     report: MeshReport,
 ) -> MeshRolesResult:
@@ -66,12 +66,14 @@ def evaluate(
             for target, result in zip(textured, report.uvs, strict=True)
         }
     scene = _Scene(
+        {mesh.name: mesh for mesh in report.meshes},
         dict(zip(weight_targets, report.weights, strict=True)),
         frozenset(target.mesh for target in textured),
         uvs,
     )
     return {
-        name: _role_result(role, report.meshes, scene) for name, role in roles.items()
+        name: [_entry_result(entry, scene) for entry in entries]
+        for name, entries in roles.items()
     }
 
 
@@ -79,26 +81,20 @@ def evaluate(
 class _Scene:
     """`uvs` is `None` when the add-on predates them."""
 
+    meshes: Mapping[str, SceneMesh]
     weights: dict[WeightTarget, MeshWeight]
     textured: frozenset[str]
     uvs: dict[str, MeshUvs] | None
 
 
-def _role_result(
-    role: MeshRole, meshes: Sequence[SceneMesh], scene: _Scene
-) -> MeshRoleResult:
-    matched, problem = _matched(role, meshes)
-    checks = {}
-    for field, is_set, check in _CHECKS:
-        if not is_set(role, matched, scene):
-            continue
-        if problem is not None:
-            checks[field] = _failed(field, problem)
-        elif not matched and field != "count":
-            checks[field] = _failed(field, NO_MESHES)
-        else:
-            checks[field] = check(role, matched, scene)
-    return MeshRoleResult([mesh.name for mesh in matched], **checks)
+def _entry_result(entry: RoleMesh, scene: _Scene) -> RoleMeshResult:
+    mesh = scene.meshes.get(entry.mesh)
+    checks = {
+        field: _failed(field, NO_MESH) if mesh is None else check(entry, mesh, scene)
+        for field, is_set, check in _CHECKS
+        if is_set(entry, scene)
+    }
+    return RoleMeshResult(entry.mesh, mesh is not None, **checks)
 
 
 def _failed(field: str, error: str) -> FieldCheck:
@@ -106,101 +102,60 @@ def _failed(field: str, error: str) -> FieldCheck:
     return check_type([{"error": error}])
 
 
-def _count(role: MeshRole, matched: list[SceneMesh], _scene: _Scene) -> FieldCheck:
-    if len(matched) == role.count:
+def _vtx_grp(entry: RoleMesh, mesh: SceneMesh, _scene: _Scene) -> FieldCheck:
+    if entry.vtx_grp in mesh.vertex_groups:
         return FieldCheck([])
-    return FieldCheck([{"expected": role.count, "matched": len(matched)}])
+    return FieldCheck([{"mesh": mesh.name}])
 
 
-def _vtx_grp(role: MeshRole, matched: list[SceneMesh], _scene: _Scene) -> FieldCheck:
-    return FieldCheck(
-        [{"mesh": mesh.name} for mesh in matched if not _groups(role.vtx_grp, mesh)]
-    )
+def _weight(entry: RoleMesh, mesh: SceneMesh, scene: _Scene) -> FieldCheck:
+    if entry.vtx_grp not in mesh.vertex_groups:
+        return FieldCheck([{"mesh": mesh.name, "error": NO_VERTEX_GROUP}])
+    result = scene.weights[_weight_target(entry)]
+    if result.error is not None:
+        return FieldCheck(
+            [{"mesh": mesh.name, "vertex_group": entry.vtx_grp, "error": result.error}]
+        )
+    if result.vertices == result.assigned == result.at_weight:
+        return FieldCheck([])
+    counts = asdict(result)
+    del counts["error"]
+    return FieldCheck([counts])
 
 
-def _weight(role: MeshRole, matched: list[SceneMesh], scene: _Scene) -> FieldCheck:
-    if role.vtx_grp is None:
-        return FieldCheck([{"error": "vtx_grp not set"}])
-    failures = []
-    for mesh in matched:
-        groups = _groups(role.vtx_grp, mesh)
-        if not groups:
-            failures.append({"mesh": mesh.name, "error": "no vertex group"})
-        for group in groups:
-            result = scene.weights[WeightTarget(mesh.name, group, role.weight)]
-            if result.error is not None:
-                failures.append(
-                    {"mesh": mesh.name, "vertex_group": group, "error": result.error}
-                )
-            elif not result.vertices == result.assigned == result.at_weight:
-                counts = asdict(result)
-                del counts["error"]
-                failures.append(counts)
-    return FieldCheck(failures)
-
-
-def _uv_unwrap(
-    _role: MeshRole, matched: list[SceneMesh], scene: _Scene
-) -> UvUnwrapCheck:
+def _uv_unwrap(_entry: RoleMesh, mesh: SceneMesh, scene: _Scene) -> UvUnwrapCheck:
     if scene.uvs is None:
         return UvUnwrapCheck([{"error": OLD_UVS_ADDON}])
-    failures = []
-    warnings = []
-    for mesh in matched:
-        if mesh.name not in scene.textured:
-            continue
-        result = scene.uvs[mesh.name]
-        if result.error is not None:
-            failures.append({"mesh": mesh.name, "error": result.error})
-        elif not result.has_uv_map:
-            failures.append({"mesh": mesh.name, "error": NO_UV_MAP})
-        elif result.has_default_uv_map:
-            warnings.append({"mesh": mesh.name})
-    return UvUnwrapCheck(failures, warnings=warnings)
+    result = scene.uvs[mesh.name]
+    if result.error is not None:
+        return UvUnwrapCheck([{"mesh": mesh.name, "error": result.error}])
+    if not result.has_uv_map:
+        return UvUnwrapCheck([{"mesh": mesh.name, "error": NO_UV_MAP}])
+    if result.has_default_uv_map:
+        return UvUnwrapCheck([], warnings=[{"mesh": mesh.name}])
+    return UvUnwrapCheck([])
 
 
-def _material_slots(
-    role: MeshRole, matched: list[SceneMesh], _scene: _Scene
-) -> FieldCheck:
-    failures = []
-    for mesh in matched:
-        missing = [s for s in role.material_slots if s not in mesh.material_slots]
-        if missing:
-            failures.append({"mesh": mesh.name, "missing": missing})
-    return FieldCheck(failures)
+def _material_slots(entry: RoleMesh, mesh: SceneMesh, _scene: _Scene) -> FieldCheck:
+    missing = [s for s in entry.material_slots if s not in mesh.material_slots]
+    if missing:
+        return FieldCheck([{"mesh": mesh.name, "missing": missing}])
+    return FieldCheck([])
 
 
 # Spec order, which is also the order results are written in. `[]` lists check nothing.
 _CHECKS = (
-    ("count", lambda role, _m, _s: role.count is not None, _count),
-    ("vtx_grp", lambda role, _m, _s: role.vtx_grp is not None, _vtx_grp),
-    ("weight", lambda role, _m, _s: role.weight is not None, _weight),
-    (
-        "uv_unwrap",
-        lambda _r, matched, scene: any(m.name in scene.textured for m in matched),
-        _uv_unwrap,
-    ),
+    ("vtx_grp", lambda _e, _s: True, _vtx_grp),
+    ("weight", lambda _e, _s: True, _weight),
+    ("uv_unwrap", lambda entry, scene: entry.mesh in scene.textured, _uv_unwrap),
     (
         "material_slots",
-        lambda role, _m, _s: bool(role.material_slots),
+        lambda entry, _s: bool(entry.material_slots),
         _material_slots,
     ),
 )
 _CHECK_TYPES = {"uv_unwrap": UvUnwrapCheck}
 
 
-def _matched(
-    role: MeshRole, meshes: Sequence[SceneMesh]
-) -> tuple[list[SceneMesh], str | None]:
-    """The meshes `mesh_regex` fully matches, and why none can be, or `None`."""
-    if role.mesh_regex is None:
-        return [], "mesh_regex not set"
-    try:
-        pattern = re.compile(role.mesh_regex)
-    except re.error:
-        return [], "mesh_regex doesn't compile"
-    return [mesh for mesh in meshes if pattern.fullmatch(mesh.name)], None
-
-
-def _groups(vtx_grp: str, mesh: SceneMesh) -> list[str]:
-    return [g for g in mesh.vertex_groups if parenting.match(vtx_grp, g) is not None]
+def _weight_target(entry: RoleMesh) -> WeightTarget:
+    return WeightTarget(entry.mesh, entry.vtx_grp, entry.weight)

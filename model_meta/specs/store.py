@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from pathlib import Path
 
-from model_meta.core.spec import MeshRole, ModifiersSpec, Spec
+from model_meta.core.spec import ModifiersSpec, RoleMesh, Spec
 from model_meta.specs import naming, parenting, schema
 
 SPEC_GLOB = f"*{naming.SUFFIX}"
@@ -107,20 +107,23 @@ def delete_bone(path: Path, name: str) -> None:
     spec.save()
 
 
-def add_mesh_role(path: Path, name: str, role: MeshRole) -> None:
+def add_mesh_role(path: Path, name: str, meshes: list[RoleMesh]) -> None:
     """Raises `ValueError` if `name` is already a role, or like `Spec.load`, or
     `OSError` on write."""
     spec = Spec.load(path)
     if name in spec.mesh_roles:
         raise ValueError(f"'{name}' is already a mesh role.")
-    spec.mesh_roles[name] = role
+    spec.mesh_roles[name] = meshes
     spec.save()
 
 
 def update_mesh_role(
-    path: Path, name: str, new_name: str, edit: Callable[[MeshRole], MeshRole]
+    path: Path,
+    name: str,
+    new_name: str,
+    edit: Callable[[list[RoleMesh]], list[RoleMesh]],
 ) -> None:
-    """`edit` gets the role as just read, and the role keeps its position.
+    """`edit` gets the role's meshes as just read, and the role keeps its position.
 
     Raises `ValueError` if `name` is gone or `new_name` is another role, or like
     `Spec.load`, or `OSError` on write.

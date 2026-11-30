@@ -156,14 +156,14 @@ class ModifiersResult:
 
 
 @dataclass(frozen=True)
-class MeshRoleResult:
-    """A `None` check didn't run: `uv_unwrap` when no material expects the role's
-    meshes, any other when its field isn't set."""
+class RoleMeshResult:
+    """A `None` check didn't run: `uv_unwrap` when no material expects `mesh`,
+    `material_slots` when the spec lists none."""
 
-    meshes: list[str]
-    count: FieldCheck | None = None
-    vtx_grp: FieldCheck | None = None
-    weight: FieldCheck | None = None
+    mesh: str
+    exists: bool
+    vtx_grp: FieldCheck
+    weight: FieldCheck
     uv_unwrap: UvUnwrapCheck | None = None
     material_slots: FieldCheck | None = None
     modifiers: ModifiersResult | None = None
@@ -171,24 +171,27 @@ class MeshRoleResult:
 
     @property
     def checks(self) -> dict[str, FieldCheck]:
-        """The set fields' checks, in spec order."""
-        return {
+        """The run checks, in spec order."""
+        optional = {
             key: check
-            for key in _ROLE_CHECKS
+            for key in _OPTIONAL_CHECKS
             if (check := getattr(self, key)) is not None
         }
+        return {"vtx_grp": self.vtx_grp, "weight": self.weight, **optional}
 
     @classmethod
     def from_dict(cls, data: object, *, where: str) -> Self:
         """Raises `ValueError` naming `where`."""
         if not isinstance(data, dict):
             raise ValueError(f"`{where}` is not an object.")
-        meshes = data.get("meshes")
-        if not _is_str_list(meshes):
-            raise ValueError(f"`{where}.meshes` is not a list of strings.")
-        checks = {
+        mesh, exists = data.get("mesh"), data.get("exists")
+        if not isinstance(mesh, str):
+            raise ValueError(f"`{where}.mesh` is not a string.")
+        if not isinstance(exists, bool):
+            raise ValueError(f"`{where}.exists` is not a boolean.")
+        optional = {
             key: check_type.from_dict(data[key], where=f"{where}.{key}")
-            for key, check_type in _ROLE_CHECKS.items()
+            for key, check_type in _OPTIONAL_CHECKS.items()
             if key in data
         }
         modifiers = None
@@ -196,27 +199,48 @@ class MeshRoleResult:
             modifiers = ModifiersResult.from_dict(
                 data["modifiers"], where=f"{where}.modifiers"
             )
-        extra = {key: value for key, value in data.items() if key not in _ROLE_KEYS}
-        return cls(meshes, **checks, modifiers=modifiers, extra=extra)
+        extra = {
+            key: value for key, value in data.items() if key not in _ROLE_MESH_KEYS
+        }
+        return cls(
+            mesh,
+            exists,
+            FieldCheck.from_dict(data.get("vtx_grp"), where=f"{where}.vtx_grp"),
+            FieldCheck.from_dict(data.get("weight"), where=f"{where}.weight"),
+            **optional,
+            modifiers=modifiers,
+            extra=extra,
+        )
 
     def to_dict(self) -> dict:
         checks = {key: check.to_dict() for key, check in self.checks.items()}
         modifiers = (
             {} if self.modifiers is None else {"modifiers": self.modifiers.to_dict()}
         )
-        return {"meshes": self.meshes, **checks, **modifiers, **self.extra}
+        return {
+            "mesh": self.mesh,
+            "exists": self.exists,
+            **checks,
+            **modifiers,
+            **self.extra,
+        }
 
 
-_ROLE_CHECKS: dict[str, type[FieldCheck]] = {
-    "count": FieldCheck,
-    "vtx_grp": FieldCheck,
-    "weight": FieldCheck,
+_OPTIONAL_CHECKS: dict[str, type[FieldCheck]] = {
     "uv_unwrap": UvUnwrapCheck,
     "material_slots": FieldCheck,
 }
-_ROLE_KEYS = ("meshes", *_ROLE_CHECKS, "modifiers")
+_ROLE_MESH_KEYS = (
+    "mesh",
+    "exists",
+    "vtx_grp",
+    "weight",
+    *_OPTIONAL_CHECKS,
+    "modifiers",
+)
 
-MeshRolesResult = dict[str, MeshRoleResult]
+# Role name → one result per spec entry, in the spec's order.
+MeshRolesResult = dict[str, list[RoleMeshResult]]
 
 # Material name → map name → that map's check, mirroring the spec's `materials`.
 MaterialsResult = dict[str, dict[str, FieldCheck]]
@@ -263,8 +287,8 @@ class Results(JsonDocument):
         mesh_roles = None
         if roles is not None:
             mesh_roles = {
-                name: MeshRoleResult.from_dict(role, where=f"mesh_roles.{name}")
-                for name, role in roles.items()
+                name: _role_meshes(meshes, where=f"mesh_roles.{name}")
+                for name, meshes in roles.items()
             }
         materials = None
         if "materials" in data:
@@ -290,7 +314,10 @@ class Results(JsonDocument):
             "armature": None if self.armature is None else self.armature.to_dict(),
             "mesh_roles": None
             if self.mesh_roles is None
-            else {name: role.to_dict() for name, role in self.mesh_roles.items()},
+            else {
+                name: [mesh.to_dict() for mesh in meshes]
+                for name, meshes in self.mesh_roles.items()
+            },
             "materials": None
             if self.materials is None
             else {
@@ -309,6 +336,15 @@ class Results(JsonDocument):
 
 def _is_str_list(value: object) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _role_meshes(data: object, *, where: str) -> list[RoleMeshResult]:
+    if not isinstance(data, list):
+        raise ValueError(f"`{where}` is not a list of objects.")
+    return [
+        RoleMeshResult.from_dict(mesh, where=f"{where}[{index}]")
+        for index, mesh in enumerate(data)
+    ]
 
 
 def _materials(data: object) -> MaterialsResult:

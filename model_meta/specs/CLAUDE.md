@@ -28,23 +28,11 @@ disk. **No Textual, no UI.**
   `ancestors`. These return new maps: `add` (under `NO_PARENT`, deduped),
   `rename` (key and entries), `remove` (children move up to the removed
   bone's parent, as in Blender) and `set_parent`, which raises `ValueError`
-  for an unknown bone or a child at or above the parent. `match`,
-  `is_placeholder` and `generalize` are the `{n}` pattern helpers that mesh
-  role `vtx_grp` still uses. They go once mesh roles name exact bones.
+  for an unknown bone or a child at or above the parent.
 - `mesh_roles.py` — pure `mesh_roles` logic. `validate_name` (trimmed,
-  non-empty, unique by exact compare) and `infer_vtx_grp(checked, required)`:
-  the `{n}` pattern (`parenting.generalize`, 63-byte limit) that `matches`
-  **exactly** the checked bones, else `ValueError` naming why (incl. any extra
-  bones it would match). Every `{n}` is free for now. `stale_roles(roles, old,
-  new)`: roles whose `vtx_grp` matches `old` but not `new`.
-  `unmatched_roles(roles, gone, required)`: roles whose `vtx_grp` matched the
-  deleted `gone` and matches none of `required`.
-  `validate_mesh_regex(pattern)`: blank or not compiling under Python `re`,
-  else `None`. A role's `mesh_regex` names its mesh objects; nothing ties its
-  groups to `vtx_grp`. `parse_count(text)`: the `count` (how many meshes the
-  regex must match, exactly) — ASCII digits only, at least 1, else
-  `ValueError` naming why. `parse_weight(text)`: the `weight` (the
-  vertex-group weight the role's meshes carry on `vtx_grp`) — plain decimals
+  non-empty, unique by exact compare). `parse_weight(text)`: a `RoleMesh`'s
+  `weight` (the weight every vertex of its `mesh` carries on its `vtx_grp`) —
+  plain decimals
   only (no sign, exponent, `nan`/`inf`), 0 to 1 inclusive, else `ValueError`.
   `0` is a real weight, so a missing one is absent, never defaulted.
   `format_weight(value)`: never an exponent, so it round-trips through
@@ -79,13 +67,12 @@ disk. **No Textual, no UI.**
   name alone). Hand edits to anything else survive.
   `set_parent(path, parent, children)` moves those bones under `parent`
   (`parenting.set_parent`).
-  `add_mesh_role(path, name, role: MeshRole)` raises `ValueError` on a taken
-  name and adds that role alone.
+  `add_mesh_role(path, name, meshes: list[RoleMesh])` raises `ValueError` on a
+  taken name and adds that role alone.
   `update_mesh_role(path, name, new_name, edit)` raises `ValueError` when
   `name` is gone or `new_name` is another role, and replaces that one role in
-  place with `edit(role)`, where `role` is the `MeshRole` just read. Callers
-  pass `lambda role: replace(role, field=…)` so each editor writes only its
-  own field.
+  place with `edit(meshes)`, where `meshes` is the role's `RoleMesh` list just
+  read, so an edit to one entry keeps the others as they are on disk.
   `update_modifiers(path, edit)` replaces `modifiers` with `edit(mods)`, where
   `mods` is the `Modifiers` just read, so moves are computed against the
   fresh file.
@@ -98,7 +85,7 @@ disk. **No Textual, no UI.**
   `set_inverses`. Mesh roles are never rewritten.
   `delete_bone(path, name)` re-reads, raises `ValueError` when `name` is gone,
   and removes it with `parenting.remove`. Inverses and mesh roles are never
-  rewritten; callers find the roles it stranded with `unmatched_roles`.
+  rewritten.
 
 ## I/O and validation live in `core/spec.py`
 `store.py` holds no file mechanics and no document checks. `create` builds a

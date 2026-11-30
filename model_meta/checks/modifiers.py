@@ -3,13 +3,13 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 
-from model_meta.checks.mesh_roles import NO_MESHES
+from model_meta.checks.materials import NO_MESH
 from model_meta.core.blender_bridge import MeshModifiers
 from model_meta.core.results import (
     FieldCheck,
-    MeshRoleResult,
     MeshRolesResult,
     ModifiersResult,
+    RoleMeshResult,
 )
 from model_meta.core.spec import ModifiersSpec
 
@@ -18,34 +18,48 @@ Facts = Callable[[list[str]], dict[str, object]]
 
 def evaluate(
     mods: ModifiersSpec,
-    roles: Mapping[str, MeshRoleResult],
+    roles: Mapping[str, list[RoleMeshResult]],
     report: Sequence[MeshModifiers],
 ) -> tuple[ModifiersResult, MeshRolesResult]:
-    """The check over every role's meshes, and each role with its own meshes' check.
+    """The check over every role mesh in the scene, and each entry with its own.
 
     Pass the `report` fetched for `mesh_roles.plan`'s modifier targets.
     """
     stacks = {item.mesh: item for item in report}
-    every = list(dict.fromkeys(mesh for role in roles.values() for mesh in role.meshes))
+    every = list(
+        dict.fromkeys(
+            entry.mesh
+            for entries in roles.values()
+            for entry in entries
+            if entry.exists
+        )
+    )
     checked = {
-        name: replace(role, modifiers=_check(mods, role.meshes, stacks, unmatched=True))
-        for name, role in roles.items()
+        name: [
+            replace(entry, modifiers=_check(mods, entry, stacks)) for entry in entries
+        ]
+        for name, entries in roles.items()
     }
-    return _check(mods, every, stacks, unmatched=False), checked
+    return _check_all(mods, every, stacks), checked
 
 
 def _check(
-    mods: ModifiersSpec,
-    meshes: list[str],
-    stacks: dict[str, MeshModifiers],
-    *,
-    unmatched: bool,
+    mods: ModifiersSpec, entry: RoleMeshResult, stacks: dict[str, MeshModifiers]
 ) -> ModifiersResult:
-    """`unmatched` fails every check when `meshes` is empty, as a role with no meshes."""
+    if entry.exists:
+        return _check_all(mods, [entry.mesh], stacks)
+    missing = FieldCheck([{"error": NO_MESH}])
+    return ModifiersResult(
+        {"skinned_meshes": missing},
+        FieldCheck([{"error": NO_MESH}], warning=True),
+        missing,
+    )
 
+
+def _check_all(
+    mods: ModifiersSpec, meshes: list[str], stacks: dict[str, MeshModifiers]
+) -> ModifiersResult:
     def check(facts: Facts, warning: bool = False) -> FieldCheck:
-        if unmatched and not meshes:
-            return FieldCheck([{"error": NO_MESHES}], warning)
         failures = []
         for mesh in meshes:
             stack = stacks[mesh]
