@@ -5,6 +5,7 @@ from typing import TypeAlias
 from textual.binding import Binding
 from textual.content import Content
 from textual.css.styles import RulesMap
+from textual.reactive import reactive
 from textual.strip import Strip
 from textual.style import Style
 from textual.visual import RenderOptions, Visual
@@ -18,8 +19,9 @@ class ListOption:
     label: str
     # The value that the options corresponds to
     value: str
-    # Shown against the row's right edge in $accent
+    # Shown against the row's right edge
     detail: str | None = None
+    detail_style: str = "$secondary"
 
 
 # None is excluded as an option since the component adds them automatically between rows; callers
@@ -28,9 +30,9 @@ ListEntry: TypeAlias = ListOption
 
 
 class _SplitRow(Visual):
-    def __init__(self, left: Content, detail: str):
+    def __init__(self, left: Content, detail: str, style: str):
         self._left = left
-        self._right = Content.styled(f"({detail})", "$secondary")
+        self._right = Content.styled(f"({detail})", style)
 
     def render_strips(
         self, width: int, height: int | None, style: Style, options: RenderOptions
@@ -58,6 +60,8 @@ class SplitRowOptionList(OptionList):
         Binding("k", "cursor_up", "Move", show=False),
     ]
 
+    readonly: reactive[bool] = reactive(False)
+
     _delimiter: str | None
 
     def __init__(
@@ -65,6 +69,7 @@ class SplitRowOptionList(OptionList):
         entries: Sequence[ListEntry] = (),
         delimiter: str | None = None,
         *,
+        readonly: bool = False,
         id: str | None = None,
         classes: str | None = None,
     ):
@@ -72,7 +77,20 @@ class SplitRowOptionList(OptionList):
         # Not constructor args: those highlight the first option.
         super().__init__(id=id, classes=classes)
         self._delimiter = delimiter
+        # set_reactive skips watch_readonly, even at mount.
+        self.set_reactive(SplitRowOptionList.readonly, readonly)
+        self.can_focus = not readonly
         self.add_options(self._build(entries))
+
+    def watch_readonly(self, readonly: bool) -> None:
+        self.can_focus = not readonly
+        if readonly and self.has_focus:
+            self.blur()
+
+    # A click selects even without focus.
+    def action_select(self) -> None:
+        if not self.readonly:
+            super().action_select()
 
     def set_entries(self, entries: Sequence[ListEntry]) -> None:
         self.clear_options()
@@ -86,7 +104,7 @@ class SplitRowOptionList(OptionList):
                 built.append(None)
             prompt = self._prompt(entry.label)
             if entry.detail is not None:
-                prompt = _SplitRow(prompt, entry.detail)
+                prompt = _SplitRow(prompt, entry.detail, entry.detail_style)
             built.append(Option(prompt, id=entry.value))
         return built
 

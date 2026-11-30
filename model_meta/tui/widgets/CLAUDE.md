@@ -51,12 +51,15 @@ in the screen that owns it.
   type. Used on `SpecScreen`.
 
 - `split_row_option_list.py` — `SplitRowOptionList(OptionList)`, an
-  `OptionList` built from `ListOption(label, value, detail)` entries: a
-  separator between rows, the option id is `value`, and a `detail` renders
-  `(detail)` in `$secondary` against the right edge while the label truncates
-  to fit. `delimiter` colors each label's text after its last occurrence
+  `OptionList` built from `ListOption(label, value, detail, detail_style)`
+  entries: a separator between rows, the option id is `value`, and a `detail`
+  renders `(detail)` in `detail_style` (default `$secondary`) against the right
+  edge while the label truncates to fit. `delimiter` colors each label's text after its last occurrence
   `$primary`. `set_entries` replaces every row. Shows `enter Select` and
-  `↑↓/jk Move` in the footer. Used by `OptionListContainer`, one per tab.
+  `↑↓/jk Move` in the footer. `readonly` (a reactive, also a constructor
+  arg) makes it unfocusable (blurring it if focused) and ignores clicks, but
+  keeps mouse-wheel scrolling, which `disabled` would block. Used by `OptionListContainer`, one per tab, and
+  by `SpecScreen`'s `#required-bones`.
 - `app_footer.py` — `AppFooter(Footer)`, the footer `Layout` composes: the
   bindings, then a `BlenderStatusLabel` that `watch`es the app's
   `blender_status`. `Footer` recomposes on every bindings change, so the label

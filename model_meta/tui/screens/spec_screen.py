@@ -13,13 +13,14 @@ from textual.widgets import Static
 
 from model_meta.core.blender_bridge import BridgeError, OpenFile, subscribe_armatures
 from model_meta.core.spec import Spec
-from model_meta.specs import bones, store
+from model_meta.specs import bones, parenting, store
 from model_meta.tui.screens.confirm_modal import ConfirmModal
 from model_meta.tui.templates.layout import Layout
 from model_meta.tui.widgets.app_footer import BlenderStatus
 from model_meta.tui.widgets.editable_field import EditableField
 from model_meta.tui.widgets.labeled_field import LabeledField
 from model_meta.tui.widgets.section_description import SectionDescription
+from model_meta.tui.widgets.split_row_option_list import ListOption, SplitRowOptionList
 from model_meta.tui.widgets.sub_section_heading import SubSectionHeading
 
 
@@ -69,6 +70,12 @@ class SpecScreen(Layout):
                     " for models that need to respond to phsyics forces (such as wheels spinning or suspension arms compressing)."
                 ),
             )
+            yield SubSectionHeading(
+                heading="Expected Armature",
+                description=(
+                    "The name of the armature you expect to exist in the model's scene tree."
+                ),
+            )
             yield EditableField(
                 label="Armature Name",
                 value=spec.armature.object_name if spec else "",
@@ -83,14 +90,23 @@ class SpecScreen(Layout):
                 id="armature-name",
                 disabled=True,
             )
-            yield Static(
-                "[$text-muted]The name of the expected armature in the scene tree.[/]"
-            )
             yield SubSectionHeading(
                 heading="Required Bones",
                 description=(
                     "The list of bones that are expected to exist within the expected armature. If the bone"
                     " has a parent, it will be listed on the right side of the corresponding row."
+                ),
+            )
+            yield SplitRowOptionList(
+                self._bone_entries(spec),
+                readonly=True,
+                id="required-bones",
+                classes="max-five-rows",
+            )
+            yield SubSectionHeading(
+                heading="Expected Armature",
+                description=(
+                    "The name of the armature you expect to exist in the model's scene tree."
                 ),
             )
 
@@ -154,6 +170,7 @@ class SpecScreen(Layout):
         fields = self.query(EditableField)
         for field in fields:
             field.disabled = not editing
+        self.query_one("#required-bones", SplitRowOptionList).readonly = not editing
         if editing and fields:
             fields.first().focus()
 
@@ -194,6 +211,19 @@ class SpecScreen(Layout):
             field.mark_saved(value)
         self.editing = False
         self.notify("Spec saved.")
+
+    @staticmethod
+    def _bone_entries(spec: Spec | None) -> list[ListOption]:
+        if spec is None:
+            return []
+        return [
+            ListOption(bone, bone, parent)
+            if parent != parenting.NO_PARENT
+            else ListOption(bone, bone, "none", "$text-muted")
+            for bone, parent in parenting.parent_of(
+                spec.armature.required_bones
+            ).items()
+        ]
 
     def _load(self) -> Spec | None:
         try:
