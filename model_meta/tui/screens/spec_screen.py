@@ -5,11 +5,12 @@ from pathlib import Path
 from rich.markup import escape
 from textual import on, work
 from textual.binding import Binding
-from textual.containers import VerticalGroup
+from textual.containers import HorizontalGroup, VerticalGroup
+from textual.content import Content
 from textual.css.query import NoMatches
 from textual.reactive import reactive
 from textual.validation import Function
-from textual.widgets import Static
+from textual.widgets import Button, Static
 
 from model_meta.core.blender_bridge import BridgeError, OpenFile, subscribe_armatures
 from model_meta.core.spec import Spec
@@ -103,10 +104,25 @@ class SpecScreen(Layout):
                 id="required-bones",
                 classes="max-five-rows",
             )
+            with HorizontalGroup():
+                yield Button("Sync Bones")
+                yield Static(
+                    Content.from_markup(
+                        (
+                            "Use this button to [$warning]override[/] the current list of bones in"
+                            " the [b $primary]$armature[/] armature. This will use the currently-connected"
+                            " Blender scene and populate this list if it finds a matching armature. The"
+                            " currently-connected Blender file (if any) is listed at the top of this page)."
+                        ),
+                        armature=spec.armature.object_name if spec else "",
+                    ),
+                )
             yield SubSectionHeading(
-                heading="Expected Armature",
+                heading="Mesh Roles",
                 description=(
-                    "The name of the armature you expect to exist in the model's scene tree."
+                    "The expected meshes in your model, grouped by their logical 'role'; for example, a vehicle"
+                    " with 4 repeating wheel meshes should place them all within a 'wheel' role. 'roles' are "
+                    " concepts within model-meta that group together related meshes. "
                 ),
             )
 
