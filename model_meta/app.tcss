@@ -32,6 +32,7 @@
 
 SubSectionHeading {
     margin-bottom: 1;
+    color: $primary;
 }
 
 .options-list-container OptionList {
@@ -104,6 +105,10 @@ SubSectionHeading {
 /* Takes the rest of a horizontal row, so long text wraps inside it. */
 .fill-width {
     width: 1fr;
+}
+
+.gap-below {
+    margin-bottom: 1;
 }
 
 .column-heading {
@@ -186,8 +191,28 @@ CollapsibleTitle:focus {
     color: $accent;
 }
 
-Button.-primary:focus {
+Button.-primary:focus,
+Button.secondary:focus {
     border: tall #FFFFFF;
+}
+
+/* Textual has no secondary variant; this mirrors its -primary rules. */
+Button.secondary {
+    color: $button-color-foreground;
+    background: $secondary;
+    border-top: tall $secondary-lighten-3;
+    border-bottom: tall $secondary-darken-3;
+
+    &:hover {
+        background: $secondary-darken-2;
+        border-top: tall $secondary;
+    }
+
+    &.-active {
+        background: $secondary;
+        border-bottom: tall $secondary-lighten-3;
+        border-top: tall $secondary-darken-3;
+    }
 }
 
 * {

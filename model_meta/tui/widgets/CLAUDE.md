@@ -49,6 +49,13 @@ in the screen that owns it.
   the screen saves, then calls `mark_saved(value)`; `revert()` restores the
   saved value. `disabled` passes through, for a screen's edit mode. Styled in `app.tcss` by
   type. Used on `SpecScreen`.
+- `described_button.py` — `DescribedButton(HorizontalGroup)`, a `Button` with
+  a `.fill-width` `Static` description (markup or `Content`) beside it. The
+  button carries `.field-label` for its width and gap, plus the caller's
+  `button_classes` (a sequence, e.g. `["secondary"]` for the `$secondary`
+  button primitive). It posts the `Button`'s own `Pressed`; a screen matches
+  it by the group's id, `@on(Button.Pressed, "#sync-bones Button")`. Used on
+  `SpecScreen`.
 
 - `split_row_option_list.py` — `SplitRowOptionList(OptionList)`, an
   `OptionList` built from `ListOption(label, value, detail, detail_style)`

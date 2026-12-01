@@ -5,12 +5,12 @@ from pathlib import Path
 from rich.markup import escape
 from textual import on, work
 from textual.binding import Binding
-from textual.containers import HorizontalGroup, VerticalGroup
+from textual.containers import VerticalGroup
 from textual.content import Content
 from textual.css.query import NoMatches
 from textual.reactive import reactive
 from textual.validation import Function
-from textual.widgets import Button, Static
+from textual.widgets import Static
 
 from model_meta.core.blender_bridge import BridgeError, OpenFile, subscribe_armatures
 from model_meta.core.spec import Spec
@@ -18,6 +18,7 @@ from model_meta.specs import bones, parenting, store
 from model_meta.tui.screens.confirm_modal import ConfirmModal
 from model_meta.tui.templates.layout import Layout
 from model_meta.tui.widgets.app_footer import BlenderStatus
+from model_meta.tui.widgets.described_button import DescribedButton
 from model_meta.tui.widgets.editable_field import EditableField
 from model_meta.tui.widgets.labeled_field import LabeledField
 from model_meta.tui.widgets.section_description import SectionDescription
@@ -102,21 +103,22 @@ class SpecScreen(Layout):
                 self._bone_entries(spec),
                 readonly=True,
                 id="required-bones",
-                classes="max-five-rows",
+                classes="max-five-rows gap-below",
             )
-            with HorizontalGroup():
-                yield Button("Sync Bones")
-                yield Static(
-                    Content.from_markup(
-                        (
-                            "Use this button to [$warning]override[/] the current list of bones in"
-                            " the [b $primary]$armature[/] armature. This will use the currently-connected"
-                            " Blender scene and populate this list if it finds a matching armature. The"
-                            " currently-connected Blender file (if any) is listed at the top of this page)."
-                        ),
-                        armature=spec.armature.object_name if spec else "",
+            yield DescribedButton(
+                label="Sync Bones",
+                description=Content.from_markup(
+                    (
+                        "Use this button to [$warning]override[/] the current list of bones in"
+                        " the [b $primary]$armature[/] armature. This will use the currently-connected"
+                        " Blender scene and populate this list if it finds a matching armature. The"
+                        " currently-connected Blender file (if any) is listed at the top of this page."
                     ),
-                )
+                    armature=spec.armature.object_name if spec else "",
+                ),
+                button_classes=["secondary"],
+                id="sync-bones",
+            )
             yield SubSectionHeading(
                 heading="Mesh Roles",
                 description=(

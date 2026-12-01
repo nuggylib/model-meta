@@ -66,7 +66,8 @@ in the app (analogous to a route in a web app).
   file order with its parent on the right, or `(none)` in `$text-muted` for a
   root. `.max-five-rows` caps it at five rows, and more rows scroll. It is
   `readonly` outside edit mode, and `watch_editing` flips it with the fields.
-  Selecting a bone does nothing yet. **Edit mode:** the fields start `disabled`; `e`
+  Selecting a bone does nothing yet. Under it, a `#sync-bones`
+  `DescribedButton` (a `secondary` button) does nothing yet. **Edit mode:** the fields start `disabled`; `e`
   (**Edit**, shown only outside edit mode) sets `editing`, which enables
   every field and focuses the first. Each field's `EditsChanged` recomputes
   `has_edits` (any field has edits), and `check_action` shows `ctrl+s`
