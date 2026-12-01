@@ -25,6 +25,7 @@ from model_meta.tui.screens.confirm_modal import ConfirmModal
 from model_meta.tui.templates.layout import Layout
 from model_meta.tui.widgets.app_footer import BlenderStatus
 from model_meta.tui.widgets.described_button import DescribedButton
+from model_meta.tui.widgets.diffs_list import Diff, DiffsList
 from model_meta.tui.widgets.editable_field import EditableField
 from model_meta.tui.widgets.labeled_field import LabeledField
 from model_meta.tui.widgets.section_description import SectionDescription
@@ -248,11 +249,15 @@ class SpecScreen(Layout):
 
     @work(exclusive=True, group="sync-bones")
     async def _sync_bones(self) -> None:
-        parents = self._synced_parents()
-        if parents is None:
+        plan = self._sync_plan()
+        if plan is None:
             return
+        parents, changes = plan
         accepted = await self.app.push_screen_wait(
             ConfirmModal(
+                details=[
+                    DiffsList([self._diff(c) for c in changes], classes="fill-width")
+                ],
                 page_title="Sync Bones",
                 heading=[
                     LabeledField(label="Blender file", val=self._open_file_name()),
@@ -266,9 +271,11 @@ class SpecScreen(Layout):
         if accepted:
             self._write_bones(parents)
 
-    def _synced_parents(self) -> dict[str, str] | None:
-        """The scene armature's bone → parent map, or `None` (after a notice) when
-        there is nothing to sync."""
+    def _sync_plan(
+        self,
+    ) -> tuple[dict[str, str], list[parenting.BoneChange]] | None:
+        """The scene armature's bone → parent map and its changes to the spec, or
+        `None` (after a notice) when there is nothing to sync."""
         armatures = self._connected_armatures()
         if armatures is None:
             return None
@@ -287,13 +294,14 @@ class SpecScreen(Layout):
             )
             return None
         parents = {b.name: b.parent or parenting.NO_PARENT for b in found.bones}
-        if parenting.parent_of(spec.armature.required_bones) == parents:
+        changes = parenting.changes(spec.armature.required_bones, parents)
+        if not changes:
             self.notify(
                 "Required Bones setup matches the current scene armature configuration"
                 f" for [b $primary]{escape(name)}[/]! No changes made."
             )
             return None
-        return parents
+        return parents, changes
 
     def _connected_armatures(self) -> list[SceneArmature] | None:
         """`None` (after a notice) when the bridge is down or Blender is busy."""
@@ -325,6 +333,12 @@ class SpecScreen(Layout):
         if self.open_file is None:
             return "[$warning]Unsaved file[/]"
         return f"[$secondary]{escape(Path(self.open_file).name)}[/]"
+
+    @staticmethod
+    def _diff(change: parenting.BoneChange) -> Diff:
+        if change.parent == parenting.NO_PARENT:
+            return Diff(change.added, change.bone, "none", "$text-muted")
+        return Diff(change.added, change.bone, change.parent)
 
     @staticmethod
     def _bone_entries(spec: Spec | None) -> list[ListOption]:

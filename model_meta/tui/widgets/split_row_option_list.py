@@ -22,6 +22,9 @@ class ListOption:
     # Shown against the row's right edge
     detail: str | None = None
     detail_style: str = "$secondary"
+    label_style: str = ""
+    # Under the label and detail styles, across the whole row
+    row_style: str = ""
 
 
 # None is excluded as an option since the component adds them automatically between rows; callers
@@ -30,9 +33,10 @@ ListEntry: TypeAlias = ListOption
 
 
 class _SplitRow(Visual):
-    def __init__(self, left: Content, detail: str, style: str):
+    def __init__(self, left: Content, right: Content, row_style: str):
         self._left = left
-        self._right = Content.styled(f"({detail})", style)
+        self._right = right
+        self._row_style = row_style
 
     def render_strips(
         self, width: int, height: int | None, style: Style, options: RenderOptions
@@ -40,7 +44,7 @@ class _SplitRow(Visual):
         room = max(width - self._right.cell_length - 2, 0)
         row = Content.assemble(
             self._left.truncate(room, ellipsis=True, pad=True), " ", self._right, " "
-        )
+        ).stylize_before(self._row_style)
         return row.render_strips(width, height, style, options)
 
     def get_optimal_width(self, rules: RulesMap, container_width: int) -> int:
@@ -102,9 +106,14 @@ class SplitRowOptionList(OptionList):
             # Add a separator before every entry EXCEPT the first one (idx = 0 fails the check)
             if idx:
                 built.append(None)
-            prompt = self._prompt(entry.label)
-            if entry.detail is not None:
-                prompt = _SplitRow(prompt, entry.detail, entry.detail_style)
+            prompt = self._prompt(entry.label).stylize_before(entry.label_style)
+            if entry.detail is not None or entry.row_style:
+                right = (
+                    Content.styled(f"({entry.detail})", entry.detail_style)
+                    if entry.detail is not None
+                    else Content()
+                )
+                prompt = _SplitRow(prompt, right, entry.row_style)
             built.append(Option(prompt, id=entry.value))
         return built
 

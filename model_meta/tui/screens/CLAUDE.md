@@ -71,12 +71,13 @@ in the app (analogous to a route in a web app).
   `@work(exclusive=True, group="sync-bones")` worker. Each check that fails
   shows a toast and stops, in this order: the bridge is down (error), Blender
   is busy (warning), the spec can't be read, it has no armature name, or the
-  scene has no armature by that name. If the scene's bone → parent map
-  equals `parent_of(required_bones)` (order ignored), an information toast
-  (`$success`) says nothing changed. Otherwise it `push_screen_wait`s a
+  scene has no armature by that name. If `parenting.changes` between the spec
+  and the scene's bone → parent map is empty (order ignored), an information
+  toast (`$success`) says nothing changed. Otherwise it `push_screen_wait`s a
   `ConfirmModal` titled `Sync Bones`, with the open file's name (`$secondary`)
-  and the spec's stem (`$primary`) in its heading, and **Decline** / **Accept**
-  buttons. Accept writes `parenting.from_parents` of that map through
+  and the spec's stem (`$primary`) in its heading, the changes as a
+  `.fill-width` `DiffsList` (a root's parent is `(none)` in `$text-muted`),
+  and **Decline** / **Accept** buttons. Accept writes `parenting.from_parents` of that map through
   `store.replace_required_bones` and refreshes `#required-bones`. **Edit mode:** the fields start `disabled`; `e`
   (**Edit**, shown only outside edit mode) sets `editing`, which enables
   every field and focuses the first. Each field's `EditsChanged` recomputes

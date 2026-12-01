@@ -58,15 +58,26 @@ in the screen that owns it.
   `SpecScreen`.
 
 - `split_row_option_list.py` — `SplitRowOptionList(OptionList)`, an
-  `OptionList` built from `ListOption(label, value, detail, detail_style)`
-  entries: a separator between rows, the option id is `value`, and a `detail`
-  renders `(detail)` in `detail_style` (default `$secondary`) against the right
-  edge while the label truncates to fit. `delimiter` colors each label's text after its last occurrence
+  `OptionList` built from `ListOption(label, value, detail, detail_style,
+  label_style, row_style)` entries: a separator between rows, the option id is
+  `value`, and a `detail` renders `(detail)` in `detail_style` (default
+  `$secondary`) against the right edge while the label truncates to fit.
+  `label_style` styles the label. `row_style` (e.g. a background) sits under
+  both across the full row, so a row with one is a single truncated line even
+  without a detail. `delimiter` colors each label's text after its last occurrence
   `$primary`. `set_entries` replaces every row. Shows `enter Select` and
   `↑↓/jk Move` in the footer. `readonly` (a reactive, also a constructor
   arg) makes it unfocusable (blurring it if focused) and ignores clicks, but
   keeps mouse-wheel scrolling, which `disabled` would block. Used by `OptionListContainer`, one per tab, and
   by `SpecScreen`'s `#required-bones`.
+- `diffs_list.py` — `DiffsList(SplitRowOptionList)`, an always-`readonly`
+  git-style diff built from `Diff(added, label, detail, detail_style)`
+  entries; `set_diffs` replaces them. It shows only what changed, as
+  `ListOption`s. An addition is `+ label` in bold `$primary` with its detail
+  in `detail_style` (default `$secondary`), on `$success 50%`. A removal is
+  `- label` in bold `$text-muted` with its detail always in `$text-muted`, on
+  `$error 50%`. Option ids are `+label` / `-label`, so a bone can be both.
+  Used in `SpecScreen`'s Sync Bones `ConfirmModal`.
 - `app_footer.py` — `AppFooter(Footer)`, the footer `Layout` composes: the
   bindings, then a `BlenderStatusLabel` that `watch`es the app's
   `blender_status`. `Footer` recomposes on every bindings change, so the label

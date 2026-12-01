@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
+from typing import NamedTuple
 
 # Blender rejects an empty bone name, so this key can never be a real parent.
 NO_PARENT = ""
@@ -26,6 +27,28 @@ def from_parents(parents: Mapping[str, str]) -> dict[str, list[str]]:
     for bone, parent in parents.items():
         required.setdefault(parent, []).append(bone)
     return required
+
+
+class BoneChange(NamedTuple):
+    added: bool
+    bone: str
+    parent: str
+
+
+def changes(required: Hierarchy, parents: Mapping[str, str]) -> list[BoneChange]:
+    """What replacing `required` with `from_parents(parents)` removes and adds,
+    in `parents` order, then the bones `parents` lacks."""
+    current = parent_of(required)
+    found: list[BoneChange] = []
+    for bone, parent in parents.items():
+        old = current.get(bone)
+        if old == parent:
+            continue
+        if old is not None:
+            found.append(BoneChange(False, bone, old))
+        found.append(BoneChange(True, bone, parent))
+    gone = [BoneChange(False, b, p) for b, p in current.items() if b not in parents]
+    return [*found, *gone]
 
 
 def ancestors(bone: str, required: Hierarchy) -> set[str]:

@@ -26,7 +26,12 @@ disk. **No Textual, no UI.**
   isn't one tree, or `None`: an empty name, a bone listed twice, a parent
   that isn't listed itself, or a cycle. `bones` (file order), `parent_of`,
   `ancestors`. `from_parents` is `parent_of`'s inverse: `NO_PARENT` first,
-  then each parent in the order its first child appears. These return new maps: `add` (under `NO_PARENT`, deduped),
+  then each parent in the order its first child appears.
+  `changes(required, parents)` lists the `BoneChange(added, bone, parent)`s
+  that writing `from_parents(parents)` makes, in `parents` order: a new bone
+  is one addition, and a bone whose parent changes is a removal of the old
+  pair, then an addition of the new one. Bones `parents` lacks come last as
+  removals, in file order. Order alone isn't a change. These return new maps: `add` (under `NO_PARENT`, deduped),
   `rename` (key and entries), `remove` (children move up to the removed
   bone's parent, as in Blender) and `set_parent`, which raises `ValueError`
   for an unknown bone or a child at or above the parent.
