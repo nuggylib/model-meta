@@ -13,8 +13,8 @@
 
 .sub-section-heading {
     margin-top: 1;
-    color: $secondary;
-    border-bottom: solid $secondary;
+    color: $primary;
+    border-bottom: solid $primary;
 }
 
 /* Keeps its top margin as the gap under the Header. */
@@ -32,7 +32,6 @@
 
 SubSectionHeading {
     margin-bottom: 1;
-    color: $primary;
 }
 
 .options-list-container OptionList {

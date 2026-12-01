@@ -65,6 +65,14 @@ def update_armature(path: Path, patch: ArmaturePatch) -> None:
     spec.save()
 
 
+def replace_required_bones(path: Path, required: parenting.Hierarchy) -> None:
+    """Inverses and mesh roles are kept. Raises like `Spec.load`, or `ValueError`
+    when `required` fails `parenting.problem`, or `OSError` on write."""
+    spec = Spec.load(path)
+    spec.armature.required_bones = {p: list(c) for p, c in required.items()}
+    spec.save()
+
+
 def set_parent(path: Path, parent: str, children: Sequence[str]) -> None:
     """Raises like `parenting.set_parent` or `Spec.load`, or `OSError` on write."""
     spec = Spec.load(path)

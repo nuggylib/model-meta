@@ -10,9 +10,15 @@ from textual.content import Content
 from textual.css.query import NoMatches
 from textual.reactive import reactive
 from textual.validation import Function
-from textual.widgets import Static
+from textual.widgets import Button, Static
 
-from model_meta.core.blender_bridge import BridgeError, OpenFile, subscribe_armatures
+from model_meta.core.blender_bridge import (
+    Armatures,
+    BridgeError,
+    OpenFile,
+    SceneArmature,
+    subscribe_armatures,
+)
 from model_meta.core.spec import Spec
 from model_meta.specs import bones, parenting, store
 from model_meta.tui.screens.confirm_modal import ConfirmModal
@@ -41,6 +47,8 @@ class SpecScreen(Layout):
     def __init__(self, path: Path):
         super().__init__(page_title=f"Spec > {path.stem}")
         self.path = path
+        # None until the bridge reports them, and while Blender is busy.
+        self._scene_armatures: list[SceneArmature] | None = None
         self.description = (
             f"This is the spec defintion for [b $primary]{path.stem}[/]. Specs define the expected attributes"
             " for all linked models. While it is possible to create a spec from scratch, it's better to have a"
@@ -129,8 +137,8 @@ class SpecScreen(Layout):
             )
 
     def on_mount(self) -> None:
-        self._follow_open_file()
-        # init=False: the _follow_open_file above already covers the status at mount.
+        self._follow_scene()
+        # init=False: the _follow_scene above already covers the status at mount.
         self.watch(self.app, "blender_status", self._on_blender_status, init=False)
 
     def _on_blender_status(self, status: BlenderStatus | None) -> None:
@@ -141,20 +149,24 @@ class SpecScreen(Layout):
             and status.bridge_version
             and not self.bridge_connected
         ):
-            self._follow_open_file()
+            self._follow_scene()
 
-    @work(exclusive=True, group="blender-file")
-    async def _follow_open_file(self) -> None:
+    @work(exclusive=True, group="blender-scene")
+    async def _follow_scene(self) -> None:
         try:
             async with aclosing(subscribe_armatures()) as messages:
                 async for message in messages:
                     if isinstance(message, OpenFile):
                         self.open_file = message.path
                         self.bridge_connected = True
+                        self._scene_armatures = None
+                    elif isinstance(message, Armatures):
+                        self._scene_armatures = message.armatures
         except BridgeError:
             pass
         self.bridge_connected = False
         self.open_file = None
+        self._scene_armatures = None
 
     def _connected_file_text(self) -> str:
         if not self.bridge_connected:
@@ -229,6 +241,90 @@ class SpecScreen(Layout):
             field.mark_saved(value)
         self.editing = False
         self.notify("Spec saved.")
+
+    @on(Button.Pressed, "#sync-bones Button")
+    def _on_sync_bones(self) -> None:
+        self._sync_bones()
+
+    @work(exclusive=True, group="sync-bones")
+    async def _sync_bones(self) -> None:
+        parents = self._synced_parents()
+        if parents is None:
+            return
+        accepted = await self.app.push_screen_wait(
+            ConfirmModal(
+                page_title="Sync Bones",
+                heading=[
+                    LabeledField(label="Blender file", val=self._open_file_name()),
+                    LabeledField(
+                        label="Spec", val=f"[$primary]{escape(self.path.stem)}[/]"
+                    ),
+                ],
+                labels=("Decline", "Accept"),
+            )
+        )
+        if accepted:
+            self._write_bones(parents)
+
+    def _synced_parents(self) -> dict[str, str] | None:
+        """The scene armature's bone → parent map, or `None` (after a notice) when
+        there is nothing to sync."""
+        armatures = self._connected_armatures()
+        if armatures is None:
+            return None
+        spec = self._load()
+        if spec is None:
+            return None
+        name = spec.armature.object_name
+        if not name:
+            self.notify("Set an armature name before syncing bones.", severity="error")
+            return None
+        found = next((a for a in armatures if a.name == name), None)
+        if found is None:
+            self.notify(
+                f"The open Blender file has no armature named [b $primary]{escape(name)}[/].",
+                severity="error",
+            )
+            return None
+        parents = {b.name: b.parent or parenting.NO_PARENT for b in found.bones}
+        if parenting.parent_of(spec.armature.required_bones) == parents:
+            self.notify(
+                "Required Bones setup matches the current scene armature configuration"
+                f" for [b $primary]{escape(name)}[/]! No changes made."
+            )
+            return None
+        return parents
+
+    def _connected_armatures(self) -> list[SceneArmature] | None:
+        """`None` (after a notice) when the bridge is down or Blender is busy."""
+        if not self.bridge_connected:
+            self.notify(
+                "Blender must be running with the model-meta-bridge addon installed",
+                severity="error",
+            )
+            return None
+        if self._scene_armatures is None:
+            self.notify("Blender is busy. Try again in a moment.", severity="warning")
+        return self._scene_armatures
+
+    def _write_bones(self, parents: dict[str, str]) -> None:
+        try:
+            store.replace_required_bones(self.path, parenting.from_parents(parents))
+        except (OSError, ValueError) as error:
+            self.notify(f"Could not sync bones: {error}", severity="error")
+            return
+        try:
+            self.query_one("#required-bones", SplitRowOptionList).set_entries(
+                self._bone_entries(self._load())
+            )
+        except NoMatches:
+            return
+        self.notify("Required Bones synced.")
+
+    def _open_file_name(self) -> str:
+        if self.open_file is None:
+            return "[$warning]Unsaved file[/]"
+        return f"[$secondary]{escape(Path(self.open_file).name)}[/]"
 
     @staticmethod
     def _bone_entries(spec: Spec | None) -> list[ListOption]:

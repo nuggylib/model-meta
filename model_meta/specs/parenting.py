@@ -20,6 +20,14 @@ def parent_of(required: Hierarchy) -> dict[str, str]:
     return {bone: parent for parent, children in required.items() for bone in children}
 
 
+def from_parents(parents: Mapping[str, str]) -> dict[str, list[str]]:
+    """`parent_of`'s inverse, roots first."""
+    required: dict[str, list[str]] = {NO_PARENT: []}
+    for bone, parent in parents.items():
+        required.setdefault(parent, []).append(bone)
+    return required
+
+
 def ancestors(bone: str, required: Hierarchy) -> set[str]:
     """Every bone above `bone`. Contains `bone` itself only on a cycle."""
     parents = parent_of(required)

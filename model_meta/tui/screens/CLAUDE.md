@@ -66,8 +66,18 @@ in the app (analogous to a route in a web app).
   file order with its parent on the right, or `(none)` in `$text-muted` for a
   root. `.max-five-rows` caps it at five rows, and more rows scroll. It is
   `readonly` outside edit mode, and `watch_editing` flips it with the fields.
-  Selecting a bone does nothing yet. Under it, a `#sync-bones`
-  `DescribedButton` (a `secondary` button) does nothing yet. **Edit mode:** the fields start `disabled`; `e`
+  Selecting a bone does nothing yet. **Sync Bones:** under the list, a
+  `#sync-bones` `DescribedButton` (a `secondary` button) runs the
+  `@work(exclusive=True, group="sync-bones")` worker. Each check that fails
+  shows a toast and stops, in this order: the bridge is down (error), Blender
+  is busy (warning), the spec can't be read, it has no armature name, or the
+  scene has no armature by that name. If the scene's bone → parent map
+  equals `parent_of(required_bones)` (order ignored), an information toast
+  (`$success`) says nothing changed. Otherwise it `push_screen_wait`s a
+  `ConfirmModal` titled `Sync Bones`, with the open file's name (`$secondary`)
+  and the spec's stem (`$primary`) in its heading, and **Decline** / **Accept**
+  buttons. Accept writes `parenting.from_parents` of that map through
+  `store.replace_required_bones` and refreshes `#required-bones`. **Edit mode:** the fields start `disabled`; `e`
   (**Edit**, shown only outside edit mode) sets `editing`, which enables
   every field and focuses the first. Each field's `EditsChanged` recomputes
   `has_edits` (any field has edits), and `check_action` shows `ctrl+s`
@@ -80,9 +90,10 @@ in the app (analogous to a route in a web app).
   `push_screen_wait`s `ConfirmModal("Discard unsaved changes?")`: Yes
   `revert`s every field and leaves edit mode, No keeps editing.
   **Connected file:** `compose_heading` shows a `#connected-file`
-  `LabeledField`. On mount the `@work(exclusive=True, group="blender-file")`
-  worker follows `subscribe_armatures` for its `OpenFile`s only, setting
-  `bridge_connected` and `open_file`. It shows the path in `$secondary`, not
+  `LabeledField`. On mount the `@work(exclusive=True, group="blender-scene")`
+  worker `_follow_scene` follows `subscribe_armatures`: each `OpenFile` sets
+  `bridge_connected` and `open_file` and clears `_scene_armatures`, and each
+  `Armatures` sets `_scene_armatures` (`None` while busy) for Sync Bones. It shows the path in `$secondary`, not
   `$primary`: `$primary` marks a direct link, and this is only the file Blender
   has open now, not the spec's own model (spec creation can build from
   whatever scene is open). It shows `Unsaved file` for a never-saved `None`,
@@ -176,12 +187,13 @@ in the app (analogous to a route in a web app).
   the chosen name, or `None` on `escape`. The caller loads and filters
   `specs`, so the modal does no I/O. With no specs it shows `#no-specs` and
   only `escape` works. Writes nothing. Own `Footer`, `q` shadowed.
-- `confirm_modal.py` — `ConfirmModal(question, details=())`, a full `Layout`
-  page titled `Confirm` that returns a bool: the question (a `str` renders with
-  `markup=False`; pass `Content` to style it), the `details` widgets, then
-  **No** (focused) and **Yes** buttons, `left`/`right` between them, all in one
-  `.centered` group. Yes → `True`; No or `escape` → `False`. Writes nothing.
-  `q` shadowed.
+- `confirm_modal.py` — `ConfirmModal(question=None, details=(), *,
+  page_title="Confirm", heading=(), labels=("No", "Yes"))`, a full `Layout`
+  page that returns a bool. `heading` widgets go in the fixed heading. The
+  body is one `.centered` group: the question if given (a `str` renders with
+  `markup=False`; pass `Content` to style it), the `details` widgets, then the
+  no (focused) and yes buttons, `left`/`right` between them. Yes → `True`; no
+  or `escape` → `False`. Writes nothing. `q` shadowed.
 - `godot_detail.py` — the other detail screen (`godot-detail` in `SCREENS`).
   Still a **placeholder**: it renders the configured value it owns plus a
   `#placeholder-note`. It exists so navigation is uniform and no `enter` is a

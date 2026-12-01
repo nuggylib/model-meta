@@ -25,7 +25,8 @@ disk. **No Textual, no UI.**
   group names Godot can look for. `problem(required)` gives the reason the map
   isn't one tree, or `None`: an empty name, a bone listed twice, a parent
   that isn't listed itself, or a cycle. `bones` (file order), `parent_of`,
-  `ancestors`. These return new maps: `add` (under `NO_PARENT`, deduped),
+  `ancestors`. `from_parents` is `parent_of`'s inverse: `NO_PARENT` first,
+  then each parent in the order its first child appears. These return new maps: `add` (under `NO_PARENT`, deduped),
   `rename` (key and entries), `remove` (children move up to the removed
   bone's parent, as in Blender) and `set_parent`, which raises `ValueError`
   for an unknown bone or a child at or above the parent.
@@ -67,6 +68,8 @@ disk. **No Textual, no UI.**
   name alone). Hand edits to anything else survive.
   `set_parent(path, parent, children)` moves those bones under `parent`
   (`parenting.set_parent`).
+  `replace_required_bones(path, required)` swaps `required_bones` wholesale
+  (Sync Bones). Inverses and mesh roles are never rewritten.
   `add_mesh_role(path, name, meshes: list[RoleMesh])` raises `ValueError` on a
   taken name and adds that role alone.
   `update_mesh_role(path, name, new_name, edit)` raises `ValueError` when

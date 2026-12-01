@@ -23,20 +23,30 @@ class ConfirmModal(Layout):
 
     def __init__(
         self,
-        question: str | Content,
+        question: str | Content | None = None,
         details: Sequence[Widget] = (),
+        *,
+        page_title: str = "Confirm",
+        heading: Sequence[Widget] = (),
+        labels: tuple[str, str] = ("No", "Yes"),
     ) -> None:
-        super().__init__(page_title="Confirm")
+        super().__init__(page_title=page_title)
         self.question = question
         self._details = details
+        self._heading = heading
+        self._no_label, self._yes_label = labels
+
+    def compose_heading(self) -> ComposeResult:
+        yield from self._heading
 
     def compose_body(self) -> ComposeResult:
         with VerticalGroup(classes="centered"):
-            yield Static(self.question, id="confirm-question", markup=False)
+            if self.question is not None:
+                yield Static(self.question, id="confirm-question", markup=False)
             yield from self._details
             with HorizontalGroup(id="confirm-buttons"):
-                yield Button("No", id="confirm-no")
-                yield Button("Yes", id="confirm-yes", variant="default")
+                yield Button(self._no_label, id="confirm-no")
+                yield Button(self._yes_label, id="confirm-yes", variant="default")
 
     def on_mount(self) -> None:
         self.query_one("#confirm-no", Button).focus()
