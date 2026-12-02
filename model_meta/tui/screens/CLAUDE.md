@@ -18,17 +18,20 @@ in the app (analogous to a route in a web app).
   or modal above may have deleted a spec or cleared links, a pop does not
   recompose, and a full `recompose` would re-trigger the Godot scan on every
   `escape`. The Models section renders **one row per configured directory**, in
-  stored order, each with its own independent marker (the schema and the wizard
-  both enforce at least one, so there is no empty state). It reads
+  stored order, each with its own independent marker. With no directories it
+  shows one unfocusable `Add a model directory` row (the container's
+  `empty_text`), leaves out the new-spec controls (a spec needs a directory's
+  namespace), and `_active_directory` is `None`. A blank Godot root skips the
+  Godot scan, since `Path("")` is the cwd. It reads
   `self.app.settings` (app-level state) and never touches TOML or the filesystem
   beyond cheap stats: Models existence via `is_dir` and the Godot root via
   `settings.godot.state()`, both inline. The one
   filesystem *walk* — the Godot project count — runs in a `@work` worker
   (`asyncio.to_thread(godot.find_projects)`) showing "Scanning…" until it
   returns (zero projects is a valid `0`). It `watch`es the app's `settings`
-  reactive and `recompose`s on change, so editing config via `--setup` refreshes
-  the view without a restart. When `self.app.settings is None` (absent/corrupt
-  config) it shows a "run `model-meta --setup`" prompt in place of the two
+  reactive and `recompose`s on change, so a config change refreshes the view
+  without a restart. When `self.app.settings is None` (corrupt config) it
+  shows a `#setup-prompt` (`Config unreadable.`) in place of the two
   config-derived sections — prompt first, with the Specs card below it.
   **Navigation:** each section is a focusable `SectionCard` (see
   `../widgets/CLAUDE.md`); `down`/`j` → `app.focus_next` and `up`/`k` →
@@ -264,30 +267,11 @@ in the app (analogous to a route in a web app).
   information toast (`<name>.json was already deleted.`), any other `OSError`
   an error notice. It returns `True` once the file is gone. The caller
   refreshes its own view.
-- `godot_detail.py` — the other detail screen (`godot-detail` in `SCREENS`).
-  Still a **placeholder**: it renders the configured value it owns plus a
-  `#placeholder-note`. It exists so navigation is uniform and no `enter` is a
-  dead key.
-- `setup_wizard.py` — `SetupWizard(Screen[Settings | None])`, the first-time
-  setup flow. A 3-step Back/Next `ContentSwitcher` (Blender executable → models
-  directories → Godot root) that returns a `Settings` via `dismiss()`, or `None`
-  on cancel. Pass `existing=Settings` to open pre-populated in *edit mode*.
-  **Step 2 is an add/remove list** (the codebase's only `ListView`): an `Input` +
-  **Add** feeds a `ListView`, and **Remove** deletes the highlighted row. Per-Add
-  validation reuses the single-directory rules — normalize, accept a directory,
-  reject a file, offer **Create directory** for a missing one — and dedups,
-  scoped to the path in the box at Add time so a rejected Add never disturbs the
-  rows already added. Key contract: **Enter in the models box Adds**, it does not
-  advance; **Next gates on the list being non-empty**, not on the box; and text
-  typed but never Added blocks Next with a hint rather than being silently
-  dropped or silently auto-added. Edit mode fills the list from
-  `existing.models_directories` and leaves the box **blank** (prefilling it would
-  invite a duplicate and trip the unadded-text guard on a no-op edit).
 
 ## Conventions
 - One screen per file, named `<Name>Screen`. The value-returning screens are the
-  deliberate exceptions — `SetupWizard`, `ConfirmModal`,
-  `OverrideConfirmModal` and `DeleteSpecModal` are
+  deliberate exceptions — `ConfirmModal`, `OverrideConfirmModal` and
+  `DeleteSpecModal` are
   flows that return a result, not landing views, and are named for what they are.
   Every `*Modal` subclasses `templates.modal.Modal`, so it floats over the
   screen that opened it instead of replacing it.
@@ -312,8 +296,7 @@ in the app (analogous to a route in a web app).
   screens assume `self.app.settings` is valid: the dashboard only links to the
   config-derived pages when it is, so they carry no `None` fallback.
   `spec_screen.py` and `model_report.py` are the named exemptions: they are *per spec* (or per model), with no app-level "current spec" to read, so they take
-  the spec as a constructor argument and are **not** registered in `SCREENS` — the
-  `SetupWizard` shape, minus the return value. Adding a
+  the spec as a constructor argument and are **not** registered in `SCREENS`. Adding a
   `current_spec` to app state would be persisting a selected spec, which nothing
   asks for. The rule's purpose holds because nothing in `SCREENS` names them.
 - **Spec screens read with `Spec.load(self.path)` and write through

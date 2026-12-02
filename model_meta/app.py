@@ -17,9 +17,6 @@ from model_meta.core.blender_bridge import BridgeError, fetch_version
 from model_meta.core.blender_connection import BlenderConnection
 from model_meta.diagnostics import run_headless_check
 from model_meta.tui.screens.dashboard import DashboardScreen
-from model_meta.tui.screens.godot_detail import GodotDetailScreen
-from model_meta.tui.screens.setup_wizard import SetupWizard
-from model_meta.tui.screens.spec_screen import SpecScreen
 from model_meta.tui.theme import MCNUGGIES
 from model_meta.tui.widgets.app_footer import BlenderStatus
 
@@ -52,19 +49,14 @@ class ModelMetaApp(App):
     TITLE = f"model-meta (v{__version__})"
     CSS_PATH = _resource_path("app.tcss")
     BINDINGS = [("q", "quit", "Quit")]
-    # The dashboard is the hub; the rest are the per-section detail screens its
-    # `SectionCard`s name as their `target`. Pushed by name, never constructed
-    # with arguments — screens read app-level state instead.
-    SCREENS = {
-        "dashboard": DashboardScreen,
-        "specs": SpecScreen,
-        "godot-detail": GodotDetailScreen,
-    }
+    # Textual builds these with no arguments, so a screen that takes any is
+    # pushed as an instance instead.
+    SCREENS = {"dashboard": DashboardScreen}
 
     # The loaded config, surfaced to screens as app-level state (the house
     # convention: screens read app state, they don't touch TOML or the fs). The
     # dashboard watches this and re-renders when it changes; `None` means no valid
-    # config (absent/corrupt), which the dashboard renders as a "run setup" prompt.
+    # config (corrupt), which the dashboard renders as `#setup-prompt`.
     # Always *reassign* (never mutate) — `Settings` is frozen, and only a fresh
     # assignment fires the reactive.
     settings: reactive[Settings | None] = reactive(None)
@@ -72,12 +64,9 @@ class ModelMetaApp(App):
     blender_status: reactive[BlenderStatus | None] = reactive(None)
     BLENDER_POLL_SECONDS = 5.0
 
-    def __init__(
-        self, config_path: Path | None = None, force_setup: bool = False
-    ) -> None:
+    def __init__(self, config_path: Path | None = None) -> None:
         super().__init__()
         self._config_path = config_path or paths.config_file()
-        self._force_setup = force_setup
 
     @property
     def specs_dir(self) -> Path:
@@ -101,58 +90,17 @@ class ModelMetaApp(App):
             self.BLENDER_POLL_SECONDS, self._check_blender_running
         )
         state, settings = store.load(self._config_path)
-        self.settings = settings  # None when absent/corrupt
-        self.watch(self, "settings", self._detect_blender)
         if state == store.ABSENT:
-            # No config: run first-time setup (cancel exits, no partial config).
-            # `--setup` makes no difference here — there is nothing to edit.
-            self._first_run()
-            return
-        # A config exists (valid or corrupt): the dashboard is always reachable.
+            settings = self._create_config()
+        self.settings = settings  # None when corrupt
+        self.watch(self, "settings", self._detect_blender)
         self.push_screen("dashboard")
         if state == store.CORRUPT:
-            self.notify(
-                "Config unreadable — run `model-meta --setup` to redo setup.",
-                severity="warning",
-                timeout=10,
-            )
-        if self._force_setup:
-            # --setup: open the wizard over the dashboard so a cancel returns
-            # somewhere sensible. Edit mode when the config is valid; fresh
-            # (but non-overwriting) when it is corrupt.
-            self._open_setup()
+            self.notify("Config unreadable.", severity="warning", timeout=10)
 
-    @work(exclusive=True, group="setup")
-    async def _first_run(self) -> None:
-        """Absent config → run the wizard. Save only on completion; a cancel
-        (dismiss `None`) writes nothing and exits, so no partial config lingers."""
-        settings = await self.push_screen_wait(SetupWizard())
-        if settings is None:
-            self.exit()
-            return
-        if self._save(settings):
-            self.settings = settings  # reassign (frozen) so the dashboard picks it up
-        self.push_screen("dashboard")
-
-    @work(exclusive=True, group="setup")
-    async def _open_setup(self) -> None:
-        """Re-run setup over the dashboard. Pre-populates from a valid config
-        (edit mode); a cancel keeps the prior config untouched."""
-        state, settings = store.load(self._config_path)
-        existing = settings if state == store.VALID else None
-        result = await self.push_screen_wait(SetupWizard(existing=existing))
-        if result is not None and self._save(result):
-            # Reassign (never mutate — frozen) so the dashboard's reactive fires
-            # and it re-renders behind the wizard without a restart.
-            self.settings = result
-            self.notify("Setup saved.")
-
-    def _save(self, settings: Settings) -> bool:
-        """Persist the config, surfacing an OSError as an error notice instead of
-        letting it crash the worker and lose the user's just-entered answers.
-
-        Returns whether the write succeeded. `store.save` writes atomically, so a
-        failure leaves no partial config behind (and boot re-runs setup)."""
+    def _create_config(self) -> Settings:
+        """Kept in memory even when the write fails."""
+        settings = Settings(blender_executable=BlenderConnection.default_path())
         try:
             store.save(self._config_path, settings)
         except OSError as error:
@@ -161,8 +109,7 @@ class ModelMetaApp(App):
                 severity="error",
                 timeout=10,
             )
-            return False
-        return True
+        return settings
 
     def _find_blender(self, settings: Settings | None) -> BlenderConnection | None:
         """The configured executable overrides the standard install locations."""
@@ -210,14 +157,6 @@ class ModelMetaApp(App):
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Console-script / ``python -m model_meta`` entry point.
-
-    Bare invocation launches the TUI (unchanged behavior). ``--version`` and
-    ``--check`` are non-interactive utilities the release pipeline relies on;
-    ``--setup`` launches straight into the setup wizard to re-run first-time
-    setup. ``argv`` is injectable so the CLI is unit-testable without
-    ``subprocess``.
-    """
     parser = argparse.ArgumentParser(
         prog="model-meta",
         description=(
@@ -235,11 +174,6 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Boot the app headlessly and exit 0 if it launches (smoke test).",
     )
-    parser.add_argument(
-        "--setup",
-        action="store_true",
-        help="Launch straight into the setup wizard to re-run first-time setup.",
-    )
     args = parser.parse_args(argv)
 
     if args.check:
@@ -247,7 +181,7 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     legacy_dir.migrate()
-    ModelMetaApp(force_setup=args.setup).run()
+    ModelMetaApp().run()
 
 
 if __name__ == "__main__":

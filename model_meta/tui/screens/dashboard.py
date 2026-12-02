@@ -107,15 +107,14 @@ class DashboardScreen(Layout):
     def compose_body(self) -> ComposeResult:
         settings = cast("ModelMetaApp", self.app).settings
         if settings is None:
-            yield Static(
-                "Setup incomplete or unreadable — run `model-meta --setup`.",
-                id="setup-prompt",
-            )
+            yield Static("Config unreadable.", id="setup-prompt")
             yield Vertical(self._specs_section(), id="config-panel")
         else:
             with Vertical(id="config-panel"):
                 yield self._models_section(settings)
                 yield self._specs_section(settings)
+                if not settings.models_directories:
+                    return  # a new spec needs a directory's namespace
                 with VerticalGroup():
                     yield Static(
                         _new_spec_hint(Path(settings.models_directories[0]).name),
@@ -172,8 +171,8 @@ class DashboardScreen(Layout):
     def _active_directory(self, list_id: str) -> str | None:
         """Raises `NoMatches` once unmounted."""
         settings = cast("ModelMetaApp", self.app).settings
-        if settings is None:
-            return None
+        if settings is None or not settings.models_directories:
+            return None  # only the placeholder tab is showing
         idx = self.query_one(f"#{list_id}", OptionListContainer).active_index
         return settings.models_directories[idx]
 
@@ -222,6 +221,7 @@ class DashboardScreen(Layout):
                 " spec file, yet, you will be prompted to create one.",
                 highlight_last=True,
                 delimiter="/",
+                empty_text="Add a model directory",
             ),
         )
         container.id = "models-list"
@@ -456,7 +456,8 @@ class DashboardScreen(Layout):
     @work(exclusive=True, group="godot-scan")
     async def _scan_godot(self) -> None:
         settings = cast("ModelMetaApp", self.app).settings
-        if settings is None:
+        # A blank root is Path(""), the cwd, which would scan as a real directory.
+        if settings is None or not settings.godot_projects_root:
             return
         godot = settings.godot
         if godot.state() is not PathState.OK:

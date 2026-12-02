@@ -76,7 +76,11 @@ in the screen that owns it.
   `↑↓/jk Move` in the footer. `readonly` (a reactive, also a constructor
   arg) makes it unfocusable (blurring it if focused) and ignores clicks, but
   keeps mouse-wheel scrolling, which `disabled` would block. Used by `OptionListContainer`, one per tab, and
-  by `SpecScreen`'s `#required-bones`.
+  by `SpecScreen`'s `#required-bones`. Given no tabs, `OptionListContainer`
+  shows one `+` tab. When its config sets `empty_text`, that tab holds one
+  `readonly` row of it in `$secondary`. `.text-center` centers the row,
+  because an option's text follows its list's `text-align`, and `.muted`
+  dims it.
 - `diffs_list.py` — `DiffsList(SplitRowOptionList)`, an always-`readonly`
   git-style diff built from `Diff(added, label, detail, detail_style)`
   entries; `set_diffs` replaces them. It shows only what changed, as
@@ -111,5 +115,4 @@ in the screen that owns it.
   from the qualname (`SectionCard.Opened` → `on_section_card_opened`).
 - Styling lives in `app.tcss` keyed off the classes the screen assigns, not in
   `DEFAULT_CSS` here — a reusable widget shouldn't dictate how each screen
-  wants it to look. (`SetupWizard`'s `DEFAULT_CSS` is screen-local layout, a
-  different case.)
+  wants it to look.

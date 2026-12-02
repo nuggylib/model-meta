@@ -3,16 +3,11 @@
 from pathlib import Path
 
 import pytest
-from textual.widgets import Button, ContentSwitcher, Input, ListView, OptionList, Static
+from textual.widgets import Button, OptionList, Static
 
 from model_meta.app import ModelMetaApp
 from model_meta.config import store
 from model_meta.config.settings import Settings
-from model_meta.core.blender_connection import (
-    BlenderConnection,
-    ProbeOutcome,
-    ProbeResult,
-)
 from model_meta.core.godot_connection import GodotConnection
 from model_meta.specs import store as specs_store
 from model_meta.tui.screens.dashboard import DashboardScreen
@@ -153,71 +148,11 @@ async def test_dashboard_shows_setup_prompt_when_corrupt(tmp_path):
         screen = app.screen
         assert isinstance(screen, DashboardScreen)
         assert app.settings is None
-        prompt = screen.query_one("#setup-prompt", Static)
-        assert "setup" in _text(prompt).lower()
         assert [heading for heading, _labels in _lists(screen)] == ["Specs"]
         assert [node.id for node in screen.query("#setup-prompt, #config-panel")] == [
             "setup-prompt",
             "config-panel",
         ]
-
-
-async def test_dashboard_refreshes_after_edit(tmp_path, monkeypatch):
-    """Editing config via `--setup` updates the dashboard without a restart."""
-    monkeypatch.setattr(
-        BlenderConnection,
-        "probe",
-        lambda self, timeout=10.0: ProbeResult(ProbeOutcome.OK, version="4.5.0"),
-    )
-    monkeypatch.setattr(GodotConnection, "find_projects", lambda self, max_depth=4: [])
-    cfg = tmp_path / "config.toml"
-    models = tmp_path / "models"
-    models.mkdir()
-    new_models = tmp_path / "new-models"
-    new_models.mkdir()
-    godot = tmp_path / "godot"
-    godot.mkdir()
-    _seed(cfg, models, godot)
-
-    app = ModelMetaApp(config_path=cfg, force_setup=True)
-    async with app.run_test() as pilot:
-        await pilot.pause()
-        assert _lists(app.get_screen("dashboard"))[0] == (
-            "Model Directories",
-            [str(models)],
-        )
-
-        assert await _wait_for(
-            pilot, lambda: app.screen.__class__.__name__ == "SetupWizard"
-        )
-        wizard = app.screen
-        switcher = wizard.query_one(ContentSwitcher)
-
-        wizard.query_one("#next", Button).press()  # Blender prefilled → advance
-        assert await _wait_for(pilot, lambda: switcher.current == "step-models")
-
-        # Edit mode pre-populates the list; swap the one entry for a new one.
-        listing = wizard.query_one("#models-list", ListView)
-        assert len(listing) == 1
-        listing.index = 0
-        wizard.query_one("#remove-models", Button).press()
-        assert await _wait_for(pilot, lambda: len(listing) == 0)
-
-        wizard.query_one("#models-dir", Input).value = str(new_models)
-        wizard.query_one("#add-models", Button).press()
-        assert await _wait_for(pilot, lambda: len(listing) == 1)
-
-        wizard.query_one("#next", Button).press()
-        assert await _wait_for(pilot, lambda: switcher.current == "step-godot")
-
-        wizard.query_one("#godot-root", Input).value = str(godot)
-        wizard.query_one("#next", Button).press()  # Finish
-        assert await _wait_for(pilot, lambda: isinstance(app.screen, DashboardScreen))
-
-        assert await _wait_for(
-            pilot,
-            lambda: _lists(app.screen)[0] == ("Model Directories", [str(new_models)]),
-        )
 
 
 async def test_dashboard_focus_chain_is_each_list_then_its_buttons(
@@ -239,7 +174,6 @@ async def test_dashboard_focus_chain_is_each_list_then_its_buttons(
 
 
 async def test_dashboard_quit_still_works_from_a_focused_list(tmp_path, monkeypatch):
-    """`q` must reach the app's global quit; the wizard's `q`-shadowing doesn't belong here."""
     app = _seeded_app(tmp_path, monkeypatch)
     async with app.run_test() as pilot:
         await pilot.pause()

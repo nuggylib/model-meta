@@ -21,7 +21,10 @@ storage, and connections to the external apps Model Meta validates against.
   the standard per-platform locations plus `shutil.which("blender")`, deduped,
   first entry best (macOS resolves `Blender.app` to its inner binary, Windows
   globs `Blender Foundation\*`). flatpak/snap wrappers aren't plain executable
-  paths, so they are out of scope. `probe(timeout)` runs `<path> --version` and
+  paths, so they are out of scope. `default_path()` is the first candidate,
+  else the platform's standard path (`/Applications/Blender.app/...` on macOS,
+  `/usr/bin/blender` elsewhere), else `""` on Windows, whose install folder
+  varies. `probe(timeout)` runs `<path> --version` and
   returns a `ProbeResult` (`ProbeOutcome`: OK / NOT_FOUND / NOT_EXE / TIMEOUT /
   UNPARSEABLE, plus the version and a message). It blocks on a subprocess, so
   callers run it in a Textual worker; every failure is a `ProbeResult`, never a

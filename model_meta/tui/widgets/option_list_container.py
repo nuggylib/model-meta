@@ -10,7 +10,11 @@ from textual.widget import Widget
 from textual.widgets import OptionList, TabbedContent, TabPane
 
 from model_meta.tui.widgets.section_description import SectionDescription
-from model_meta.tui.widgets.split_row_option_list import ListEntry, SplitRowOptionList
+from model_meta.tui.widgets.split_row_option_list import (
+    ListEntry,
+    ListOption,
+    SplitRowOptionList,
+)
 
 ADD_TAB_LABEL = "+"
 
@@ -28,12 +32,15 @@ class OptionsListContainerConfig(NamedTuple):
     description: str
     highlight_last: bool
     delimiter: str | None
+    # With no tabs, the placeholder tab's one unfocusable row
+    empty_text: str | None = None
 
 
 class OptionListContainer(VerticalGroup):
     _label: str
     _description: str
     _tabs: Sequence[ListTab]
+    _empty_text: str | None
     _delimiter: str | None
     _details: Sequence[Widget]
 
@@ -44,12 +51,13 @@ class OptionListContainer(VerticalGroup):
         config: OptionsListContainerConfig = None,
     ):
         """Raises `ValueError` when `highlight_last` is set without a `delimiter`."""
-        label, description, highlight_last, delimiter = config
+        label, description, highlight_last, delimiter, empty_text = config
         super().__init__()
         if highlight_last and not delimiter:
             raise ValueError("highlight_last requires a delimiter")
         self._label = label
         self._description = description
+        self._empty_text = None if tabs else empty_text
         self._tabs = tuple(tabs) or (ListTab(ADD_TAB_LABEL, ()),)
         self._delimiter = delimiter if highlight_last else None
         self._details = tuple(details)
@@ -64,7 +72,17 @@ class OptionListContainer(VerticalGroup):
                 for idx, tab in enumerate(self._tabs):
                     # Content, not str: a directory name like `cars[wip]` isn't markup.
                     with TabPane(Content(tab.label), id=f"tab-{idx}"):
-                        yield SplitRowOptionList(tab.entries, self._delimiter)
+                        if self._empty_text is None:
+                            yield SplitRowOptionList(tab.entries, self._delimiter)
+                        else:
+                            yield self._placeholder(self._empty_text)
+
+    @staticmethod
+    def _placeholder(text: str) -> SplitRowOptionList:
+        row = ListOption(text, "placeholder", label_style="$secondary")
+        options = SplitRowOptionList([row], readonly=True)
+        options.add_class("text-center", "muted")
+        return options
 
     def on_descendant_blur(self, event: events.DescendantBlur) -> None:
         if isinstance(event.widget, OptionList):
