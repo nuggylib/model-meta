@@ -176,7 +176,9 @@ storage, and connections to the external apps Model Meta validates against.
   `checks.mesh_roles.evaluate` and `checks.modifiers.evaluate` build them.
   `Results.path_for(results_dir,
   model_file)` names it `<model stem>-<8-hex sha1 of the path>.json`, so
-  same-named models in different directories get separate files.
+  same-named models in different subfolders get separate files. Callers pass
+  the model's namespace folder, `results/<naming.namespace(models_dir)>/`,
+  the same folder name its specs use.
   `linked_specs(results_dir, models)` maps each model to the spec its results
   file names, leaving out unlinked models and unreadable files.
 ## Conventions

@@ -21,7 +21,7 @@ from model_meta.core.blender_bridge import (
     subscribe_armatures,
 )
 from model_meta.core.spec import Spec
-from model_meta.specs import bones, parenting, store
+from model_meta.specs import bones, naming, parenting, store
 from model_meta.tui.screens.confirm_modal import ConfirmModal, ConfirmModalConfig
 from model_meta.tui.screens.delete_spec_modal import confirm_delete_spec
 from model_meta.tui.templates.layout import Layout
@@ -51,9 +51,10 @@ class SpecScreen(Layout):
     bridge_connected: reactive[bool] = reactive(False, init=False)
     open_file: reactive[str | None] = reactive(None, init=False)
 
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, models_dir: Path):
         super().__init__(page_title=f"Spec > {path.stem}")
         self.path = path
+        self.models_dir = models_dir
         # None until the bridge reports them, and while Blender is busy.
         self._scene_armatures: list[SceneArmature] | None = None
         self.description = (
@@ -237,11 +238,8 @@ class SpecScreen(Layout):
     @work(exclusive=True, group="delete-spec")
     async def _delete_spec(self) -> None:
         app = cast("ModelMetaApp", self.app)
-        if app.settings is None:
-            return
-        # Specs aren't namespaced on disk yet, so they all belong to the first namespace.
-        models_dir = Path(app.settings.models_directories[0]).expanduser()
-        if await confirm_delete_spec(app, self.path, app.results_dir, models_dir):
+        results_dir = app.results_dir / naming.namespace(self.models_dir)
+        if await confirm_delete_spec(app, self.path, results_dir, self.models_dir):
             self.app.pop_screen()
 
     @on(EditableField.EditsChanged)

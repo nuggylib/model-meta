@@ -162,25 +162,37 @@ class DashboardScreen(Layout):
         target = next((card for card in cards if card.id == section_id), cards[0])
         target.focus()
 
-    def _spec_entries(self) -> list[ListEntry]:
-        specs = specs_store.list_specs(cast("ModelMetaApp", self.app).specs_dir)
+    def _specs_dir(self, models_dir: str) -> Path:
+        return cast("ModelMetaApp", self.app).specs_dir / naming.namespace(models_dir)
+
+    def _results_dir(self, models_dir: str) -> Path:
+        app = cast("ModelMetaApp", self.app)
+        return app.results_dir / naming.namespace(models_dir)
+
+    def _active_directory(self, list_id: str) -> str | None:
+        """Raises `NoMatches` once unmounted."""
+        settings = cast("ModelMetaApp", self.app).settings
+        if settings is None:
+            return None
+        idx = self.query_one(f"#{list_id}", OptionListContainer).active_index
+        return settings.models_directories[idx]
+
+    def _spec_entries(self, models_dir: str) -> list[ListEntry]:
+        specs = specs_store.list_specs(self._specs_dir(models_dir))
         return [ListOption(spec.model_type, str(spec.path)) for spec in specs]
 
     def _refresh_specs(self) -> None:
         """Raises `NoMatches` once unmounted."""
-        # Specs aren't namespaced on disk yet, so they all belong to the first namespace.
-        self.query_one("#specs-list", OptionListContainer).set_entries(
-            0, self._spec_entries()
-        )
+        settings = cast("ModelMetaApp", self.app).settings
+        container = self.query_one("#specs-list", OptionListContainer)
+        for idx, directory in enumerate(
+            settings.models_directories if settings else ()
+        ):
+            container.set_entries(idx, self._spec_entries(directory))
 
     def _specs_section(self, settings: Settings | None = None) -> OptionListContainer:
-        built = self._spec_entries()
         directories = settings.models_directories if settings else ()
-        # Specs aren't namespaced on disk yet, so they all belong to the first namespace.
-        tabs = [
-            ListTab(Path(dir).name, built if idx == 0 else ())
-            for idx, dir in enumerate(directories)
-        ]
+        tabs = [ListTab(Path(dir).name, self._spec_entries(dir)) for dir in directories]
         container = OptionListContainer(
             tabs,
             config=OptionsListContainerConfig(
@@ -229,7 +241,9 @@ class DashboardScreen(Layout):
                 continue
             try:
                 found = await asyncio.to_thread(discovery.find_blend_files, path)
-                specs = await asyncio.to_thread(linked_specs, app.results_dir, found)
+                specs = await asyncio.to_thread(
+                    linked_specs, self._results_dir(directory), found
+                )
             except OSError:
                 continue
             entries = [
@@ -272,12 +286,12 @@ class DashboardScreen(Layout):
 
     @on(TabbedContent.TabActivated, "#specs-list TabbedContent")
     def _on_specs_tab_activated(self) -> None:
-        settings = cast("ModelMetaApp", self.app).settings
-        if settings is None:
+        directory = self._active_directory("specs-list")
+        if directory is None:
             return
-        idx = self.query_one("#specs-list", OptionListContainer).active_index
-        namespace = Path(settings.models_directories[idx]).name
-        self.query_one("#new-spec-hint", Static).update(_new_spec_hint(namespace))
+        self.query_one("#new-spec-hint", Static).update(
+            _new_spec_hint(Path(directory).name)
+        )
 
     @on(Input.Changed, "#new-spec-name-input")
     def _on_new_spec_name_changed(self, event: Input.Changed) -> None:
@@ -289,9 +303,12 @@ class DashboardScreen(Layout):
         if error := naming.validate(name_input.value):
             self.notify(error, severity="error")
             return
+        directory = self._active_directory("specs-list")
+        if directory is None:
+            return
         model_type = naming.normalize(name_input.value)
         try:
-            specs_store.create(cast("ModelMetaApp", self.app).specs_dir, model_type)
+            specs_store.create(self._specs_dir(directory), model_type)
         except FileExistsError:
             self.notify(
                 f"A spec named '{model_type}' already exists.", severity="error"
@@ -307,13 +324,17 @@ class DashboardScreen(Layout):
 
     @on(OptionList.OptionSelected, "#models-list OptionList")
     def _on_model_selected(self, event: OptionList.OptionSelected) -> None:
-        if event.option_id is not None:
-            self._open_model(Path(event.option_id))
+        directory = self._active_directory("models-list")
+        if event.option_id is not None and directory is not None:
+            self._open_model(Path(event.option_id), directory)
 
     @on(OptionList.OptionSelected, "#specs-list OptionList")
     def _on_spec_selected(self, event: OptionList.OptionSelected) -> None:
-        if event.option_id is not None:
-            self.app.push_screen(SpecScreen(Path(event.option_id)))
+        directory = self._active_directory("specs-list")
+        if event.option_id is not None and directory is not None:
+            self.app.push_screen(
+                SpecScreen(Path(event.option_id), Path(directory).expanduser())
+            )
 
     @on(OptionList.OptionHighlighted, "#models-list OptionList")
     @on(OptionList.OptionHighlighted, "#specs-list OptionList")
@@ -329,8 +350,9 @@ class DashboardScreen(Layout):
 
     def action_clear_link(self) -> None:
         model = self._focused_path("models-list")
-        if model is not None:
-            self._confirm_clear_link(model)
+        directory = self._active_directory("models-list")
+        if model is not None and directory is not None:
+            self._confirm_clear_link(model, directory)
 
     def action_delete_spec(self) -> None:
         spec = self._focused_path("specs-list")
@@ -340,14 +362,15 @@ class DashboardScreen(Layout):
     @work(exclusive=True, group="delete-spec")
     async def _confirm_delete_spec(self, spec: Path) -> None:
         app = cast("ModelMetaApp", self.app)
-        if app.settings is None:
-            return
         try:
-            idx = self.query_one("#specs-list", OptionListContainer).active_index
+            directory = self._active_directory("specs-list")
         except NoMatches:
             return
-        models_dir = Path(app.settings.models_directories[idx]).expanduser()
-        if not await confirm_delete_spec(app, spec, app.results_dir, models_dir):
+        if directory is None:
+            return
+        models_dir = Path(directory).expanduser()
+        results_dir = self._results_dir(directory)
+        if not await confirm_delete_spec(app, spec, results_dir, models_dir):
             return
         try:
             self._refresh_specs()
@@ -355,9 +378,9 @@ class DashboardScreen(Layout):
             return  # recomposed away while the modal was up
 
     @work(exclusive=True, group="clear-link")
-    async def _confirm_clear_link(self, model: Path) -> None:
+    async def _confirm_clear_link(self, model: Path, models_dir: str) -> None:
         app = cast("ModelMetaApp", self.app)
-        results_path = Results.path_for(app.results_dir, model)
+        results_path = Results.path_for(self._results_dir(models_dir), model)
         try:
             Results.load(results_path)
         except (OSError, ValueError):
@@ -385,10 +408,11 @@ class DashboardScreen(Layout):
         return Path(option_id) if option_id is not None else None
 
     @work(exclusive=True, group="open-model")
-    async def _open_model(self, model: Path) -> None:
+    async def _open_model(self, model: Path, models_dir: str) -> None:
         """Open the model's dashboard, linking it to a spec first if it has no results."""
         app = cast("ModelMetaApp", self.app)
-        results_path = Results.path_for(app.results_dir, model)
+        specs_dir = self._specs_dir(models_dir)
+        results_path = Results.path_for(self._results_dir(models_dir), model)
         try:
             spec = Results.load(results_path).spec
             exists = True
@@ -401,7 +425,7 @@ class DashboardScreen(Layout):
             )
             return
         if spec is None:
-            entries = await asyncio.to_thread(specs_store.list_specs, app.specs_dir)
+            entries = await asyncio.to_thread(specs_store.list_specs, specs_dir)
             names = [
                 entry.model_type for entry in entries if entry.state is SpecState.OK
             ]
@@ -423,7 +447,7 @@ class DashboardScreen(Layout):
                 )
                 return
         try:
-            spec_path = Spec.path_for(app.specs_dir, spec)
+            spec_path = Spec.path_for(specs_dir, spec)
         except ValueError:
             self.notify(f"{results_path.name} names an invalid spec.", severity="error")
             return

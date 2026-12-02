@@ -13,6 +13,7 @@ every path separator before a name is ever joined onto a directory.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 SUFFIX = ".json"
 MAX_LENGTH = 64
@@ -23,6 +24,15 @@ _RESERVED = frozenset(
     | {f"com{n}" for n in range(1, 10)}
     | {f"lpt{n}" for n in range(1, 10)}
 )
+
+
+def namespace(models_dir: str | Path) -> str:
+    """The specs subdirectory a models directory's specs live in. Empty for a
+    name with no letters or digits."""
+    name = Path(models_dir).name
+    name = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1-\2", name)
+    name = re.sub(r"([a-z0-9])([A-Z])", r"\1-\2", name)
+    return re.sub(r"[\W_]+", "-", name).strip("-").lower()
 
 
 def normalize(raw: str) -> str:

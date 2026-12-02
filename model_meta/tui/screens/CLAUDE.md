@@ -61,15 +61,23 @@ in the app (analogous to a route in a web app).
   `#new-spec-name-input` is blank. Add checks `naming.validate`, writes
   `specs_store.create` with the normalized name, clears the Input and rebuilds
   `#specs-list` (`_refresh_specs`). It never opens the spec. A bad name, a
-  duplicate or an `OSError` is an error notice and keeps the text. Specs
-  aren't namespaced on disk yet, so every spec lists under the first tab.
+  duplicate or an `OSError` is an error notice and keeps the text.
+  **Namespaces:** each `#specs-list` tab lists `_specs_dir(models_dir)`
+  (`app.specs_dir / naming.namespace(models_dir)`). Add writes into the
+  active tab's folder, `enter` opens `SpecScreen` with that tab's models
+  directory, and opening a model lists and resolves specs from the
+  `#models-list` tab's namespace (`_active_directory`). Results files live
+  in `_results_dir(models_dir)`, the same folder name under
+  `app.results_dir`: the models scan, `x`, `d` and opening a model all use
+  the namespace of the tab they act on.
   **`d` (Delete spec):** shown only while a `#specs-list` row is highlighted
   in a focused `OptionList`. A `@work(exclusive=True, group="delete-spec")`
   worker runs `confirm_delete_spec` (see `delete_spec_modal.py`) with the
   active `#specs-list` tab's models directory, then refreshes `#specs-list`
   when the spec is gone.
-- `spec_screen.py` — `SpecScreen(path)`, a `Layout` page for one spec, pushed
-  by `enter` on a row of the dashboard's `#specs-list`. Not in `SCREENS`.
+- `spec_screen.py` — `SpecScreen(path, models_dir)`, a `Layout` page for one
+  spec, pushed by `enter` on a row of the dashboard's `#specs-list`, with
+  that tab's models directory (the spec's namespace). Not in `SCREENS`.
   Titled `Spec > <stem>`. The body is `EditableField`s (so far
   `#armature-name`, under Armature Configuration), read once via `Spec.load`
   in `compose_body`. Below it, under a Required Bones `SubSectionHeading`, a
@@ -105,9 +113,8 @@ in the app (analogous to a route in a web app).
   `revert`s every field and leaves edit mode, No keeps editing.
   **`d` (Delete spec):** shown only outside edit mode. A
   `@work(exclusive=True, group="delete-spec")` worker runs
-  `confirm_delete_spec` with the first models directory (specs aren't
-  namespaced on disk yet), and pops back to the dashboard once the spec is
-  gone.
+  `confirm_delete_spec` with `models_dir` and its namespace's results
+  folder, and pops back to the dashboard once the spec is gone.
   **Connected file:** `compose_heading` shows a `#connected-file`
   `LabeledField`. On mount the `@work(exclusive=True, group="blender-scene")`
   worker `_follow_scene` follows `subscribe_armatures`: each `OpenFile` sets
@@ -238,7 +245,8 @@ in the app (analogous to a route in a web app).
   Input, or to no when there is none. Pressing the
   button calls `run`. When `run` returns `True`, the panel is removed and only
   the base checks gate yes. Writes nothing itself.
-- `delete_spec_modal.py` — `DeleteSpecModal(spec, results_dir, models_dir)`,
+- `delete_spec_modal.py` — `DeleteSpecModal(spec, results_dir, models_dir)`
+  (`results_dir` is the namespace's results folder, not `app.results_dir`),
   an `OverrideConfirmModal` whose `confirm_text` is the spec's stem, and
   whose question `Delete spec <stem>?` is bold `$warning` with the stem in
   `$primary`. Its `find_override` only looks inside `models_dir` (the spec's
@@ -259,29 +267,6 @@ in the app (analogous to a route in a web app).
   Still a **placeholder**: it renders the configured value it owns plus a
   `#placeholder-note`. It exists so navigation is uniform and no `enter` is a
   dead key.
-- `new_spec_modal.py` — `NewSpecModal(ModalScreen[Path | None])`, the one
-  question a new spec needs: a model-type name. Returns the created file's path
-  via `dismiss()`, or `None` on cancel. The codebase's **first `ModalScreen`**
-  (the wizard is a plain `Screen[…]`), so it owns its overlay layout in
-  `DEFAULT_CSS` — `align: center middle` plus a bordered panel — the way the
-  wizard does.
-  It takes **no constructor arguments**: it reads `self.app.specs_dir`, which is
-  the whole point — a second entry point to the create flow is one
-  `push_screen_wait` inside a worker, not a reimplementation.
-  Key contract: **Enter in the Input creates** — the opposite call from the
-  wizard's models box, where Enter Adds and never advances, because there the
-  field feeds a list and here it *is* the whole form. `Input.Changed` previews
-  the resulting filename (`→ specs/space-ship.json`) and clears a stale error,
-  so the normalization is visible before the user commits to it. `q` is shadowed
-  with a no-op for the usual reason (a focused `Button` would bubble it to the
-  app's quit). Every failure — invalid name, duplicate, unwritable directory —
-  keeps the modal up with a message in `#spec-status` and the Input's text
-  intact, and writes nothing. The write itself is one small file done inline,
-  like `app._save`: no worker needed.
-  It composes its **own `Footer`**, which a `ModalScreen` needs and a plain
-  pushed screen does not: a modal is transparent, so the page underneath keeps
-  painting *its* bindings — the Specs page's `n New spec` and `q Quit`, neither
-  of which does anything while the modal is up.
 - `setup_wizard.py` — `SetupWizard(Screen[Settings | None])`, the first-time
   setup flow. A 3-step Back/Next `ContentSwitcher` (Blender executable → models
   directories → Godot root) that returns a `Settings` via `dismiss()`, or `None`
@@ -300,7 +285,7 @@ in the app (analogous to a route in a web app).
 
 ## Conventions
 - One screen per file, named `<Name>Screen`. The value-returning screens are the
-  deliberate exceptions — `SetupWizard`, `NewSpecModal`, `ConfirmModal`,
+  deliberate exceptions — `SetupWizard`, `ConfirmModal`,
   `OverrideConfirmModal` and `DeleteSpecModal` are
   flows that return a result, not landing views, and are named for what they are.
 - Register landing screens in `ModelMetaApp.SCREENS` and navigate with
@@ -325,7 +310,7 @@ in the app (analogous to a route in a web app).
   config-derived pages when it is, so they carry no `None` fallback.
   `spec_screen.py` and `model_report.py` are the named exemptions: they are *per spec* (or per model), with no app-level "current spec" to read, so they take
   the spec as a constructor argument and are **not** registered in `SCREENS` — the
-  `SetupWizard` / `NewSpecModal` shape, minus the return value. Adding a
+  `SetupWizard` shape, minus the return value. Adding a
   `current_spec` to app state would be persisting a selected spec, which nothing
   asks for. The rule's purpose holds because nothing in `SCREENS` names them.
 - **Spec screens read with `Spec.load(self.path)` and write through

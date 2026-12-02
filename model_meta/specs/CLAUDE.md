@@ -1,7 +1,10 @@
 # model_meta/specs/
 
 Validation specs — the documents models are checked against. One JSON file per
-model type, living in `specs/` beside the config file. This category owns the
+model type, living in `specs/<namespace>/` beside the config file. A namespace
+is one configured models directory, and its folder is `naming.namespace` of
+that directory. A model links to a spec by `model_type` within its own
+directory's namespace. This category owns the
 document's vocabulary, the rules for naming one, and reading/writing them on
 disk. **No Textual, no UI.**
 
@@ -12,6 +15,9 @@ disk. **No Textual, no UI.**
   (an empty root list) and `modifiers.required.skinned_meshes: ["ARMATURE"]`.
 - `naming.py` — `normalize(raw)` and `validate(raw)`: the rules a model-type
   name must satisfy to be both a filename and a stored value.
+  `namespace(models_dir)` turns the directory's name into lowercase
+  kebab-case (`DoomBuggies` → `doom-buggies`, `My Cars` → `my-cars`).
+  Directories whose names differ only in case or punctuation share a folder.
 - `bones.py` — pure bone-name logic: `split`, `validate_name` (63-byte
   Blender limit, no empty segments), `next_missing`, `validate_inverse`,
   `pairs` (blank answer → self-mapping), and `variants`, which **raises on any
