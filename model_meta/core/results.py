@@ -263,10 +263,11 @@ class Results(JsonDocument):
         digest = hashlib.sha1(str(model_file).encode("utf-8")).hexdigest()[:8]
         return results_dir / f"{model_file.stem}-{digest}.json"
 
-    def unlinked(self) -> Self:
+    def unlink(self) -> Self:
         return type(self)(
             model_file=self.model_file,
             spec=None,
+            extra={**self.extra},
             path=self.path,
         )
 

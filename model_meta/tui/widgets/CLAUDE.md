@@ -56,6 +56,13 @@ in the screen that owns it.
   button primitive). It posts the `Button`'s own `Pressed`; a screen matches
   it by the group's id, `@on(Button.Pressed, "#sync-bones Button")`. Used on
   `SpecScreen`.
+- `button_input.py` — `ButtonInput(HorizontalGroup)`, `EditableField`'s
+  layout with a `Button` (`.field-label`) in place of the label, beside a
+  `.fill-width` `Input` showing `placeholder`. `variant` is the button's
+  Textual variant. With `unlock_text`, the button stays disabled until the
+  Input matches it exactly. It posts the `Button`'s
+  own `Pressed`, so a screen matches it by an ancestor's id (`#override
+  Button`). Used in `OverrideConfirmModal`.
 
 - `split_row_option_list.py` — `SplitRowOptionList(OptionList)`, an
   `OptionList` built from `ListOption(label, value, detail, detail_style,

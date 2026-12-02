@@ -21,7 +21,7 @@ from model_meta.core.blender_bridge import (
 )
 from model_meta.core.spec import Spec
 from model_meta.specs import bones, parenting, store
-from model_meta.tui.screens.confirm_modal import ConfirmModal
+from model_meta.tui.screens.confirm_modal import ConfirmModal, ConfirmModalConfig
 from model_meta.tui.templates.layout import Layout
 from model_meta.tui.widgets.app_footer import BlenderStatus
 from model_meta.tui.widgets.described_button import DescribedButton
@@ -259,14 +259,15 @@ class SpecScreen(Layout):
                 details=[
                     DiffsList([self._diff(c) for c in changes], classes="fill-width")
                 ],
-                page_title="Sync Bones",
                 heading=[
                     LabeledField(label="Blender file", val=self._open_file_name()),
                     LabeledField(
                         label="Spec", val=f"[$primary]{escape(self.path.stem)}[/]"
                     ),
                 ],
-                labels=("Decline", "Accept"),
+                config=ConfirmModalConfig(
+                    page_title="Sync Bones", labels=("Decline", "Accept")
+                ),
             )
         )
         if accepted:

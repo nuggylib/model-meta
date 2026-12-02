@@ -49,6 +49,15 @@ def create(specs_dir: Path, model_type: str) -> Path:
     return path
 
 
+def delete(path: Path) -> bool:
+    """`False` when it was already gone. Raises `OSError`."""
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def update_armature(path: Path, patch: ArmaturePatch) -> None:
     """Raises like `Spec.load`, or `OSError` on write."""
     spec = Spec.load(path)

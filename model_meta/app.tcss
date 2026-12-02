@@ -30,6 +30,10 @@
     margin-bottom: 1;
 }
 
+.options-list-container > *:last-child {
+    margin-bottom: 0;
+}
+
 SubSectionHeading {
     margin-bottom: 1;
 }
@@ -78,22 +82,30 @@ SubSectionHeading {
     padding-right: 1;
 }
 
-/* Fills the rest of the body and centers its children, a line apart. Children
-   shrink to their content, or the centering wouldn't show; the max-width makes
-   long text wrap instead of running off screen. */
+/* Fills the rest of the body and centers its children, a line apart. `align`
+   centers the children's combined box, not each child, so one full-width child
+   would pull the rest left. Each child spans the width and centers its own
+   content instead. */
 .centered {
     height: 1fr;
     align: center middle;
 }
 
 .centered > * {
-    width: auto;
-    max-width: 100%;
+    width: 100%;
     margin-bottom: 1;
+}
+
+.centered > HorizontalGroup {
+    align-horizontal: center;
 }
 
 .centered > *:last-child {
     margin-bottom: 0;
+}
+
+.centered > Static {
+    text-align: center;
 }
 
 .field-label {
@@ -108,6 +120,30 @@ SubSectionHeading {
 
 .gap-below {
     margin-bottom: 1;
+}
+
+/* A contained section set apart from the content around it. */
+.panel {
+    height: auto;
+    background: $panel;
+    padding: 1 2;
+}
+
+.panel > * {
+    margin-bottom: 1;
+}
+
+.panel > *:last-child {
+    margin-bottom: 0;
+}
+
+.text-center {
+    text-align: center;
+}
+
+/* $text-muted's 60%, as opacity so markup colors fade too. */
+.muted {
+    text-opacity: 60%;
 }
 
 .column-heading {

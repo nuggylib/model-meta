@@ -45,18 +45,38 @@ in the app (analogous to a route in a web app).
   work adds live validation results from a Blender-polling worker.
   **`x` (Clear link):** `check_action` shows it only while a linked
   `#models-list` row (one in `_linked_models`, filled by `_scan_models`) is
-  highlighted in a focused `OptionList` (`_focused_model`);
-  `OptionHighlighted` refreshes the bindings. `action_clear_link` runs a
+  highlighted in a focused `OptionList` (`_focused_path`);
+  `OptionHighlighted` on either list refreshes the bindings. `action_clear_link` runs a
   `@work(exclusive=True, group="clear-link")` worker that loads the model's
   results file (an unreadable one is an error notice) and `push_screen_wait`s a
   `ConfirmModal` asking `Clear spec for <model>?`. Its details are one `$accent`
-  "reversible" note. When the file has `texture_map_overrides`, the note goes on
-  to say they're kept, since they belong to the model rather than the spec, and
-  lists them by role. Yes reloads the file, saves `unlinked()` and rescans the
-  models. A failed load or save is an error notice. A results file with no
+  "reversible" note. Yes runs `_clear_links`, which reloads each results file,
+  saves its `unlink()` and rescans the models. A failed load or save is an
+  error notice. A results file with no
   `spec` counts as unlinked: `_linked_specs` leaves it out, and `_open_model`
   asks for a spec (`LinkSpecModal`) and saves it on the reloaded file, so the
   overrides stay.
+  **New spec:** inside `#config-panel`, under the lists, `#new-spec-hint` names
+  the active `#specs-list` tab's namespace (its models directory's name),
+  updated on `TabActivated`. `#add-spec` is disabled while
+  `#new-spec-name-input` is blank. Add checks `naming.validate`, writes
+  `specs_store.create` with the normalized name, clears the Input and rebuilds
+  `#specs-list` (`_refresh_specs`). It never opens the spec. A bad name, a
+  duplicate or an `OSError` is an error notice and keeps the text. Specs
+  aren't namespaced on disk yet, so every spec lists under the first tab.
+  **`d` (Delete spec):** shown only while a `#specs-list` row is highlighted
+  in a focused `OptionList`. A `@work(exclusive=True, group="delete-spec")`
+  worker `push_screen_wait`s an `OverrideConfirmModal` whose `confirm_text`
+  is the spec's stem, and whose question `Delete spec <stem>?` is bold
+  `$warning` with the stem in `$primary`. Its `find_override` is `_find_override`, which only
+  looks inside the active `#specs-list` tab's models directory (the spec's
+  namespace): `discovery.find_blend_files` there, then `_linked_specs` for the
+  results files naming the spec. A missing directory finds none. When there
+  are any, it returns an `Override` whose note starts with a bold `Delete
+  blocked:`, with the label `Clear links`, the phrase `CLEAR <n> LINKS`, and
+  `_clear_links` over them as `run`. Yes calls `specs_store.delete`. A file already gone is an
+  information toast (`<name>.json was already deleted.`), any other `OSError`
+  an error notice, and both refresh `#specs-list`.
 - `spec_screen.py` — `SpecScreen(path)`, a `Layout` page for one spec, pushed
   by `enter` on a row of the dashboard's `#specs-list`. Not in `SCREENS`.
   Titled `Spec > <stem>`. The body is `EditableField`s (so far
@@ -191,12 +211,37 @@ in the app (analogous to a route in a web app).
   `specs`, so the modal does no I/O. With no specs it shows `#no-specs` and
   only `escape` works. Writes nothing. Own `Footer`, `q` shadowed.
 - `confirm_modal.py` — `ConfirmModal(question=None, details=(), *,
-  page_title="Confirm", heading=(), labels=("No", "Yes"))`, a full `Layout`
-  page that returns a bool. `heading` widgets go in the fixed heading. The
+  heading=(), config=ConfirmModalConfig())`, a full `Layout` page that
+  returns a bool. `ConfirmModalConfig(page_title="Confirm", labels=("No",
+  "Yes"), confirm_text=None, yes_variant="default")`. `yes_variant` is the yes
+  button's Textual `variant` (the spec delete passes `"warning"`). No carries
+  `.field-label` for the one-column gap before yes. `heading` widgets go in the fixed heading. The
   body is one `.centered` group: the question if given (a `str` renders with
-  `markup=False`; pass `Content` to style it), the `details` widgets, then the
-  no (focused) and yes buttons, `left`/`right` between them. Yes → `True`; no
-  or `escape` → `False`. Writes nothing. `q` shadowed.
+  `markup=False`; pass `Content` to style it), the `details` widgets, a
+  `.fill-width` `#confirm-input` when `confirm_text` is set, then the no and
+  yes buttons, `left`/`right` between them. Each child spans the width and
+  centers its own content: a `Static` its text, a `HorizontalGroup` its
+  buttons (`.centered` in `app.tcss`). A lone button goes in a
+  `HorizontalGroup` so it centers. Focus starts on the Input, else
+  on no. Yes is enabled only while `_can_confirm()`: the Input matches
+  `confirm_text` exactly, or there is none. `_sync_yes()` reapplies it. Yes →
+  `True`; no or `escape` → `False`. Writes nothing. `q` shadowed.
+- `override_confirm_modal.py` — `OverrideConfirmModal(question=None,
+  details=(), *, find_override, config)`, a `ConfirmModal` whose yes is also
+  blocked by an `Override(note, label, phrase, run)`. On mount, yes shows
+  Textual's `loading` indicator while a worker runs `find_override` in a
+  thread. `None` unblocks yes. An `OSError` is an error notice and keeps yes
+  blocked, since no one can tell whether anything links. An `Override` mounts
+  a `#override` `.panel` right under the question: the `note`
+  (`.text-center`), then a `ButtonInput` whose button is `label` and whose
+  Input shows and unlocks on `phrase`. While the scan runs or an override is
+  pending, `#confirm-input` is disabled. A pending override also changes the
+  Input's placeholder to `Clear model links to unlock...`, adds `.muted` to
+  every `details` widget, and disables no as well as yes (`_sync_lock`), so
+  `escape` is the only way out until it's cleared. Focus moves to the phrase
+  Input, or to no when there is none. Pressing the
+  button calls `run`. When `run` returns `True`, the panel is removed and only
+  the base checks gate yes. Writes nothing itself.
 - `godot_detail.py` — the other detail screen (`godot-detail` in `SCREENS`).
   Still a **placeholder**: it renders the configured value it owns plus a
   `#placeholder-note`. It exists so navigation is uniform and no `enter` is a
@@ -242,7 +287,8 @@ in the app (analogous to a route in a web app).
 
 ## Conventions
 - One screen per file, named `<Name>Screen`. The value-returning screens are the
-  deliberate exceptions — `SetupWizard`, `NewSpecModal` and `ConfirmModal` are
+  deliberate exceptions — `SetupWizard`, `NewSpecModal`, `ConfirmModal` and
+  `OverrideConfirmModal` are
   flows that return a result, not landing views, and are named for what they are.
 - Register landing screens in `ModelMetaApp.SCREENS` and navigate with
   `push_screen` / `pop_screen`; push value-returning screens with

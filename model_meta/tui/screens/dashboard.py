@@ -2,26 +2,40 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from textual import on, work
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Vertical
+from textual.containers import HorizontalGroup, Vertical, VerticalGroup
 from textual.content import Content
 from textual.css.query import NoMatches
-from textual.widgets import Collapsible, Link, OptionList, Static, TabbedContent
+from textual.widgets import (
+    Button,
+    Collapsible,
+    Input,
+    Link,
+    OptionList,
+    Static,
+    TabbedContent,
+)
 
 from model_meta.core.app_connection import PathState
 from model_meta.core.results import Results
 from model_meta.core.spec import Spec
 from model_meta.models import discovery
+from model_meta.specs import naming
 from model_meta.specs import store as specs_store
 from model_meta.specs.store import SpecState
-from model_meta.tui.screens.confirm_modal import ConfirmModal
+from model_meta.tui.screens.confirm_modal import ConfirmModal, ConfirmModalConfig
 from model_meta.tui.screens.link_spec_modal import LinkSpecModal
 from model_meta.tui.screens.model_report import ModelReportScreen
+from model_meta.tui.screens.override_confirm_modal import (
+    Override,
+    OverrideConfirmModal,
+)
 from model_meta.tui.screens.spec_screen import SpecScreen
 from model_meta.tui.templates.layout import Layout
 from model_meta.tui.widgets.labeled_field import LabeledField
@@ -60,8 +74,18 @@ def _clear_link_details() -> Static:
     return Static(Content.from_markup("[$accent]$text[/]", text=_RELINK_REVERSIBLE))
 
 
+def _new_spec_hint(namespace: str) -> Content:
+    return Content.from_markup(
+        "To add a new spec to the namespace [b $primary]$namespace[/], enter a name for the spec, then click 'Add'.",
+        namespace=namespace,
+    )
+
+
 class DashboardScreen(Layout):
-    BINDINGS = [Binding("x", "clear_link", "Clear link")]
+    BINDINGS = [
+        Binding("x", "clear_link", "Clear link"),
+        Binding("d", "delete_spec", "Delete spec"),
+    ]
 
     def __init__(self):
         super().__init__(page_title="Dashboard")
@@ -106,11 +130,22 @@ class DashboardScreen(Layout):
             )
             yield Vertical(self._specs_section(), id="config-panel")
         else:
-            yield Vertical(
-                self._models_section(settings),
-                self._specs_section(settings),
-                id="config-panel",
-            )
+            with Vertical(id="config-panel"):
+                yield self._models_section(settings)
+                yield self._specs_section(settings)
+                with VerticalGroup():
+                    yield Static(
+                        _new_spec_hint(Path(settings.models_directories[0]).name),
+                        id="new-spec-hint",
+                        classes="gap-below",
+                    )
+                    with HorizontalGroup():
+                        yield Button(
+                            "Add", id="add-spec", disabled=True, classes="field-label"
+                        )
+                        yield Input(
+                            placeholder="New spec name", id="new-spec-name-input"
+                        )
 
     def on_mount(self) -> None:
         self._scan_godot()
@@ -136,11 +171,19 @@ class DashboardScreen(Layout):
         target = next((card for card in cards if card.id == section_id), cards[0])
         target.focus()
 
-    def _specs_section(self, settings: Settings | None = None) -> OptionListContainer:
-        built: list[ListEntry] = []
+    def _spec_entries(self) -> list[ListEntry]:
         specs = specs_store.list_specs(cast("ModelMetaApp", self.app).specs_dir)
-        for spec in specs:
-            built.append(ListOption(spec.model_type, str(spec.path)))
+        return [ListOption(spec.model_type, str(spec.path)) for spec in specs]
+
+    def _refresh_specs(self) -> None:
+        """Raises `NoMatches` once unmounted."""
+        # Specs aren't namespaced on disk yet, so they all belong to the first namespace.
+        self.query_one("#specs-list", OptionListContainer).set_entries(
+            0, self._spec_entries()
+        )
+
+    def _specs_section(self, settings: Settings | None = None) -> OptionListContainer:
+        built = self._spec_entries()
         directories = settings.models_directories if settings else ()
         # Specs aren't namespaced on disk yet, so they all belong to the first namespace.
         tabs = [
@@ -236,6 +279,41 @@ class DashboardScreen(Layout):
             Content.from_markup("[$secondary]$linked[/]", linked=linked)
         )
 
+    @on(TabbedContent.TabActivated, "#specs-list TabbedContent")
+    def _on_specs_tab_activated(self) -> None:
+        settings = cast("ModelMetaApp", self.app).settings
+        if settings is None:
+            return
+        idx = self.query_one("#specs-list", OptionListContainer).active_index
+        namespace = Path(settings.models_directories[idx]).name
+        self.query_one("#new-spec-hint", Static).update(_new_spec_hint(namespace))
+
+    @on(Input.Changed, "#new-spec-name-input")
+    def _on_new_spec_name_changed(self, event: Input.Changed) -> None:
+        self.query_one("#add-spec", Button).disabled = not event.value.strip()
+
+    @on(Button.Pressed, "#add-spec")
+    def _on_add_spec(self) -> None:
+        name_input = self.query_one("#new-spec-name-input", Input)
+        if error := naming.validate(name_input.value):
+            self.notify(error, severity="error")
+            return
+        model_type = naming.normalize(name_input.value)
+        try:
+            specs_store.create(cast("ModelMetaApp", self.app).specs_dir, model_type)
+        except FileExistsError:
+            self.notify(
+                f"A spec named '{model_type}' already exists.", severity="error"
+            )
+            return
+        except OSError as error:
+            self.notify(
+                f"Couldn't create spec: {error.strerror or error}", severity="error"
+            )
+            return
+        name_input.value = ""
+        self._refresh_specs()
+
     @on(OptionList.OptionSelected, "#models-list OptionList")
     def _on_model_selected(self, event: OptionList.OptionSelected) -> None:
         if event.option_id is not None:
@@ -247,18 +325,68 @@ class DashboardScreen(Layout):
             self.app.push_screen(SpecScreen(Path(event.option_id)))
 
     @on(OptionList.OptionHighlighted, "#models-list OptionList")
-    def _on_model_highlighted(self) -> None:
+    @on(OptionList.OptionHighlighted, "#specs-list OptionList")
+    def _on_row_highlighted(self) -> None:
         self.refresh_bindings()
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool:
         if action == "clear_link":
-            return self._focused_model() in self._linked_models
+            return self._focused_path("models-list") in self._linked_models
+        if action == "delete_spec":
+            return self._focused_path("specs-list") is not None
         return super().check_action(action, parameters)
 
     def action_clear_link(self) -> None:
-        model = self._focused_model()
+        model = self._focused_path("models-list")
         if model is not None:
             self._confirm_clear_link(model)
+
+    def action_delete_spec(self) -> None:
+        spec = self._focused_path("specs-list")
+        if spec is not None:
+            self._confirm_delete_spec(spec)
+
+    @work(exclusive=True, group="delete-spec")
+    async def _confirm_delete_spec(self, spec: Path) -> None:
+        name = spec.stem
+        question = Content.from_markup(
+            "[b $warning]Delete spec [$primary]$name[/]?[/]", name=name
+        )
+        details = Static(
+            Content.from_markup("Type [b $primary]$name[/] to confirm.", name=name)
+        )
+        app = cast("ModelMetaApp", self.app)
+        if app.settings is None:
+            return
+        try:
+            idx = self.query_one("#specs-list", OptionListContainer).active_index
+        except NoMatches:
+            return
+        models_dir = Path(app.settings.models_directories[idx]).expanduser()
+        modal = OverrideConfirmModal(
+            question,
+            details=(details,),
+            find_override=partial(
+                self._find_override, app.results_dir, models_dir, name
+            ),
+            config=ConfirmModalConfig(confirm_text=name, yes_variant="warning"),
+        )
+        if not await self.app.push_screen_wait(modal):
+            return
+        try:
+            deleted = specs_store.delete(spec)
+        except OSError as error:
+            self.notify(
+                f"Couldn't delete {spec.name}: {error.strerror or error}",
+                severity="error",
+            )
+            return
+        if not deleted:
+            self.notify(f"{spec.name} was already deleted.")
+        try:
+            self._refresh_specs()
+        except NoMatches:
+            return  # recomposed away while the modal was up
 
     @work(exclusive=True, group="clear-link")
     async def _confirm_clear_link(self, model: Path) -> None:
@@ -277,22 +405,56 @@ class DashboardScreen(Layout):
         confirmed = await app.push_screen_wait(
             ConfirmModal(question, details=(_clear_link_details(),))
         )
-        if not confirmed:
-            return
-        try:
-            Results.load(results_path).unlinked().save()
-        except (OSError, ValueError) as error:
-            self.notify(
-                f"Couldn't clear {results_path.name}: {error}", severity="error"
-            )
-            return
-        self._scan_models()
+        if confirmed:
+            self._clear_links((results_path,))
 
-    def _focused_model(self) -> Path | None:
+    def _find_override(
+        self, results_dir: Path, models_dir: Path, spec: str
+    ) -> Override | None:
+        """Walks `models_dir`; run it in a thread. Raises `OSError` when it's unreadable."""
+        if not models_dir.is_dir():
+            return None
+        models = discovery.find_blend_files(models_dir)
+        linked = [
+            Results.path_for(results_dir, model)
+            for model, model_spec in _linked_specs(results_dir, models).items()
+            if model_spec == spec
+        ]
+        if not linked:
+            return None
+        phrase = f"CLEAR {len(linked)} LINKS"
+        return Override(
+            note=Content.from_markup(
+                "[b]Delete blocked:[/] $count linked model(s). Clear the links to"
+                " delete [b $primary]$name[/]. Type '[$secondary]$phrase[/]' to clear"
+                " all links for this spec.",
+                count=str(len(linked)),
+                name=spec,
+                phrase=phrase,
+            ),
+            label="Clear links",
+            phrase=phrase,
+            run=partial(self._clear_links, linked),
+        )
+
+    def _clear_links(self, results_paths: Sequence[Path]) -> bool:
+        for results_path in results_paths:
+            try:
+                Results.load(results_path).unlink().save()
+            except (OSError, ValueError) as error:
+                self.notify(
+                    f"Couldn't clear {results_path.name}: {error}", severity="error"
+                )
+                self._scan_models()
+                return False
+        self._scan_models()
+        return True
+
+    def _focused_path(self, list_id: str) -> Path | None:
         focused = self.focused
         if not isinstance(focused, OptionList) or focused.highlighted is None:
             return None
-        if focused not in self.query("#models-list OptionList"):
+        if focused not in self.query(f"#{list_id} OptionList"):
             return None
         option_id = focused.get_option_at_index(focused.highlighted).id
         return Path(option_id) if option_id is not None else None

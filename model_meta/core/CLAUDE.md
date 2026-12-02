@@ -139,9 +139,10 @@ storage, and connections to the external apps Model Meta validates against.
   those meshes' listed maps expect `<name>_<map>.png` instead of
   `<mesh>_<map>.png`. It defaults to `{}`, is omitted while empty, and the
   mesh check never replaces it. Shape checks only: `name` must be a non-empty
-  string. Overrides belong to the model, not the spec, so `unlinked()` keeps
-  only `model_file` and `texture_map_overrides`. It drops `spec`, every check
-  and `extra`.
+  string. `unlink()` keeps `model_file` and `extra` and drops `spec` and
+  every check. `Results` has no `texture_map_overrides` field yet, so the key
+  is carried in `extra`, and it stays with the model when the spec link is
+  cleared.
   `ArmatureResult(object_name, exists, missing_bones,
   missing_parenting_rules)` is written as `{"object_name", "exists",
   "missing_bones", "missing_parenting_rules"}`, all four always.
@@ -176,7 +177,6 @@ storage, and connections to the external apps Model Meta validates against.
   `Results.path_for(results_dir,
   model_file)` names it `<model stem>-<8-hex sha1 of the path>.json`, so
   same-named models in different directories get separate files.
-
 ## Conventions
 - **Every level keeps an `extra` dict** of keys the model doesn't know, written
   back after the known ones. A hand-added or experimental field survives a
