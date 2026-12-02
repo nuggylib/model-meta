@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -23,19 +21,16 @@ from textual.widgets import (
 )
 
 from model_meta.core.app_connection import PathState
-from model_meta.core.results import Results
+from model_meta.core.results import Results, linked_specs
 from model_meta.core.spec import Spec
 from model_meta.models import discovery
 from model_meta.specs import naming
 from model_meta.specs import store as specs_store
 from model_meta.specs.store import SpecState
-from model_meta.tui.screens.confirm_modal import ConfirmModal, ConfirmModalConfig
+from model_meta.tui.screens.confirm_modal import ConfirmModal
+from model_meta.tui.screens.delete_spec_modal import clear_links, confirm_delete_spec
 from model_meta.tui.screens.link_spec_modal import LinkSpecModal
 from model_meta.tui.screens.model_report import ModelReportScreen
-from model_meta.tui.screens.override_confirm_modal import (
-    Override,
-    OverrideConfirmModal,
-)
 from model_meta.tui.screens.spec_screen import SpecScreen
 from model_meta.tui.templates.layout import Layout
 from model_meta.tui.widgets.labeled_field import LabeledField
@@ -50,18 +45,6 @@ from model_meta.tui.widgets.split_row_option_list import ListEntry, ListOption
 if TYPE_CHECKING:
     from model_meta.app import ModelMetaApp
     from model_meta.config.settings import Settings
-
-
-def _linked_specs(results_dir: Path, models: Sequence[Path]) -> dict[Path, str]:
-    specs: dict[Path, str] = {}
-    for model in models:
-        try:
-            spec = Results.load(Results.path_for(results_dir, model)).spec
-        except (OSError, ValueError):
-            continue
-        if spec is not None:
-            specs[model] = spec
-    return specs
 
 
 _RELINK_REVERSIBLE = (
@@ -153,6 +136,14 @@ class DashboardScreen(Layout):
         self._focus_section()
         self.watch(self.app, "settings", self._on_settings_changed, init=False)
 
+    def on_screen_resume(self) -> None:
+        # A screen or modal above may have deleted a spec or cleared links.
+        try:
+            self._refresh_specs()
+        except NoMatches:
+            return
+        self._scan_models()
+
     async def _on_settings_changed(self, _settings: Settings | None) -> None:
         focused = self.focused
         previous = focused.id if isinstance(focused, SectionCard) else None
@@ -238,7 +229,7 @@ class DashboardScreen(Layout):
                 continue
             try:
                 found = await asyncio.to_thread(discovery.find_blend_files, path)
-                specs = await asyncio.to_thread(_linked_specs, app.results_dir, found)
+                specs = await asyncio.to_thread(linked_specs, app.results_dir, found)
             except OSError:
                 continue
             entries = [
@@ -348,13 +339,6 @@ class DashboardScreen(Layout):
 
     @work(exclusive=True, group="delete-spec")
     async def _confirm_delete_spec(self, spec: Path) -> None:
-        name = spec.stem
-        question = Content.from_markup(
-            "[b $warning]Delete spec [$primary]$name[/]?[/]", name=name
-        )
-        details = Static(
-            Content.from_markup("Type [b $primary]$name[/] to confirm.", name=name)
-        )
         app = cast("ModelMetaApp", self.app)
         if app.settings is None:
             return
@@ -363,26 +347,8 @@ class DashboardScreen(Layout):
         except NoMatches:
             return
         models_dir = Path(app.settings.models_directories[idx]).expanduser()
-        modal = OverrideConfirmModal(
-            question,
-            details=(details,),
-            find_override=partial(
-                self._find_override, app.results_dir, models_dir, name
-            ),
-            config=ConfirmModalConfig(confirm_text=name, yes_variant="warning"),
-        )
-        if not await self.app.push_screen_wait(modal):
+        if not await confirm_delete_spec(app, spec, app.results_dir, models_dir):
             return
-        try:
-            deleted = specs_store.delete(spec)
-        except OSError as error:
-            self.notify(
-                f"Couldn't delete {spec.name}: {error.strerror or error}",
-                severity="error",
-            )
-            return
-        if not deleted:
-            self.notify(f"{spec.name} was already deleted.")
         try:
             self._refresh_specs()
         except NoMatches:
@@ -406,49 +372,8 @@ class DashboardScreen(Layout):
             ConfirmModal(question, details=(_clear_link_details(),))
         )
         if confirmed:
-            self._clear_links((results_path,))
-
-    def _find_override(
-        self, results_dir: Path, models_dir: Path, spec: str
-    ) -> Override | None:
-        """Walks `models_dir`; run it in a thread. Raises `OSError` when it's unreadable."""
-        if not models_dir.is_dir():
-            return None
-        models = discovery.find_blend_files(models_dir)
-        linked = [
-            Results.path_for(results_dir, model)
-            for model, model_spec in _linked_specs(results_dir, models).items()
-            if model_spec == spec
-        ]
-        if not linked:
-            return None
-        phrase = f"CLEAR {len(linked)} LINKS"
-        return Override(
-            note=Content.from_markup(
-                "[b]Delete blocked:[/] $count linked model(s). Clear the links to"
-                " delete [b $primary]$name[/]. Type '[$secondary]$phrase[/]' to clear"
-                " all links for this spec.",
-                count=str(len(linked)),
-                name=spec,
-                phrase=phrase,
-            ),
-            label="Clear links",
-            phrase=phrase,
-            run=partial(self._clear_links, linked),
-        )
-
-    def _clear_links(self, results_paths: Sequence[Path]) -> bool:
-        for results_path in results_paths:
-            try:
-                Results.load(results_path).unlink().save()
-            except (OSError, ValueError) as error:
-                self.notify(
-                    f"Couldn't clear {results_path.name}: {error}", severity="error"
-                )
-                self._scan_models()
-                return False
-        self._scan_models()
-        return True
+            clear_links(app, (results_path,))
+            self._scan_models()
 
     def _focused_path(self, list_id: str) -> Path | None:
         focused = self.focused

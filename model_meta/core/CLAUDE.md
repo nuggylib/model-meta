@@ -177,6 +177,8 @@ storage, and connections to the external apps Model Meta validates against.
   `Results.path_for(results_dir,
   model_file)` names it `<model stem>-<8-hex sha1 of the path>.json`, so
   same-named models in different directories get separate files.
+  `linked_specs(results_dir, models)` maps each model to the spec its results
+  file names, leaving out unlinked models and unreadable files.
 ## Conventions
 - **Every level keeps an `extra` dict** of keys the model doesn't know, written
   back after the known ones. A hand-added or experimental field survives a

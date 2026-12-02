@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from contextlib import aclosing
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 from rich.markup import escape
 from textual import on, work
@@ -22,6 +23,7 @@ from model_meta.core.blender_bridge import (
 from model_meta.core.spec import Spec
 from model_meta.specs import bones, parenting, store
 from model_meta.tui.screens.confirm_modal import ConfirmModal, ConfirmModalConfig
+from model_meta.tui.screens.delete_spec_modal import confirm_delete_spec
 from model_meta.tui.templates.layout import Layout
 from model_meta.tui.widgets.app_footer import BlenderStatus
 from model_meta.tui.widgets.described_button import DescribedButton
@@ -32,12 +34,16 @@ from model_meta.tui.widgets.section_description import SectionDescription
 from model_meta.tui.widgets.split_row_option_list import ListOption, SplitRowOptionList
 from model_meta.tui.widgets.sub_section_heading import SubSectionHeading
 
+if TYPE_CHECKING:
+    from model_meta.app import ModelMetaApp
+
 
 class SpecScreen(Layout):
     BINDINGS = [
         Binding("e", "edit", "Edit"),
         # Not "s": a focused Input takes it as text.
         Binding("ctrl+s", "save", "Save"),
+        Binding("d", "delete_spec", "Delete spec"),
     ]
 
     editing: reactive[bool] = reactive(False, bindings=True, init=False)
@@ -195,6 +201,8 @@ class SpecScreen(Layout):
             return not self.editing
         if action == "save":
             return self.editing and self.has_edits
+        if action == "delete_spec":
+            return not self.editing
         return super().check_action(action, parameters)
 
     def watch_editing(self, editing: bool) -> None:
@@ -222,6 +230,19 @@ class SpecScreen(Layout):
             for field in self.query(EditableField):
                 field.revert()
             self.editing = False
+
+    def action_delete_spec(self) -> None:
+        self._delete_spec()
+
+    @work(exclusive=True, group="delete-spec")
+    async def _delete_spec(self) -> None:
+        app = cast("ModelMetaApp", self.app)
+        if app.settings is None:
+            return
+        # Specs aren't namespaced on disk yet, so they all belong to the first namespace.
+        models_dir = Path(app.settings.models_directories[0]).expanduser()
+        if await confirm_delete_spec(app, self.path, app.results_dir, models_dir):
+            self.app.pop_screen()
 
     @on(EditableField.EditsChanged)
     def _on_edits_changed(self) -> None:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Self
@@ -333,6 +334,19 @@ class Results(JsonDocument):
             **present,
             **self.extra,
         }
+
+
+def linked_specs(results_dir: Path, models: Sequence[Path]) -> dict[Path, str]:
+    """Model → its linked spec. Skips unlinked models and unreadable results files."""
+    specs: dict[Path, str] = {}
+    for model in models:
+        try:
+            spec = Results.load(Results.path_for(results_dir, model)).spec
+        except (OSError, ValueError):
+            continue
+        if spec is not None:
+            specs[model] = spec
+    return specs
 
 
 def _is_str_list(value: object) -> bool:

@@ -13,9 +13,9 @@ in the app (analogous to a route in a web app).
   (`app.specs_dir`) rather than a configured anchor, so there is nothing to
   validate. That line is a live count (`No specs yet` / `N specs`) from
   `specs.store.count` — a single-directory glob with no parsing, so it runs
-  inline in `compose` like the other cards' `is_dir()`. It is **also refreshed
-  on `on_screen_resume`**, targeted at `#specs-value` alone: a spec created on
-  the Specs page lands while the dashboard is suspended, a pop does not
+  inline in `compose` like the other cards' `is_dir()`. `on_screen_resume`
+  rebuilds `#specs-list` (`_refresh_specs`) and rescans the models: a screen
+  or modal above may have deleted a spec or cleared links, a pop does not
   recompose, and a full `recompose` would re-trigger the Godot scan on every
   `escape`. The Models section renders **one row per configured directory**, in
   stored order, each with its own independent marker (the schema and the wizard
@@ -50,10 +50,9 @@ in the app (analogous to a route in a web app).
   `@work(exclusive=True, group="clear-link")` worker that loads the model's
   results file (an unreadable one is an error notice) and `push_screen_wait`s a
   `ConfirmModal` asking `Clear spec for <model>?`. Its details are one `$accent`
-  "reversible" note. Yes runs `_clear_links`, which reloads each results file,
-  saves its `unlink()` and rescans the models. A failed load or save is an
-  error notice. A results file with no
-  `spec` counts as unlinked: `_linked_specs` leaves it out, and `_open_model`
+  "reversible" note. Yes runs `delete_spec_modal.clear_links` on it and
+  rescans the models. A results file with no
+  `spec` counts as unlinked: `results.linked_specs` leaves it out, and `_open_model`
   asks for a spec (`LinkSpecModal`) and saves it on the reloaded file, so the
   overrides stay.
   **New spec:** inside `#config-panel`, under the lists, `#new-spec-hint` names
@@ -66,17 +65,9 @@ in the app (analogous to a route in a web app).
   aren't namespaced on disk yet, so every spec lists under the first tab.
   **`d` (Delete spec):** shown only while a `#specs-list` row is highlighted
   in a focused `OptionList`. A `@work(exclusive=True, group="delete-spec")`
-  worker `push_screen_wait`s an `OverrideConfirmModal` whose `confirm_text`
-  is the spec's stem, and whose question `Delete spec <stem>?` is bold
-  `$warning` with the stem in `$primary`. Its `find_override` is `_find_override`, which only
-  looks inside the active `#specs-list` tab's models directory (the spec's
-  namespace): `discovery.find_blend_files` there, then `_linked_specs` for the
-  results files naming the spec. A missing directory finds none. When there
-  are any, it returns an `Override` whose note starts with a bold `Delete
-  blocked:`, with the label `Clear links`, the phrase `CLEAR <n> LINKS`, and
-  `_clear_links` over them as `run`. Yes calls `specs_store.delete`. A file already gone is an
-  information toast (`<name>.json was already deleted.`), any other `OSError`
-  an error notice, and both refresh `#specs-list`.
+  worker runs `confirm_delete_spec` (see `delete_spec_modal.py`) with the
+  active `#specs-list` tab's models directory, then refreshes `#specs-list`
+  when the spec is gone.
 - `spec_screen.py` — `SpecScreen(path)`, a `Layout` page for one spec, pushed
   by `enter` on a row of the dashboard's `#specs-list`. Not in `SCREENS`.
   Titled `Spec > <stem>`. The body is `EditableField`s (so far
@@ -112,6 +103,11 @@ in the app (analogous to a route in a web app).
   edits a `@work(exclusive=True, group="confirm-discard")` worker
   `push_screen_wait`s `ConfirmModal("Discard unsaved changes?")`: Yes
   `revert`s every field and leaves edit mode, No keeps editing.
+  **`d` (Delete spec):** shown only outside edit mode. A
+  `@work(exclusive=True, group="delete-spec")` worker runs
+  `confirm_delete_spec` with the first models directory (specs aren't
+  namespaced on disk yet), and pops back to the dashboard once the spec is
+  gone.
   **Connected file:** `compose_heading` shows a `#connected-file`
   `LabeledField`. On mount the `@work(exclusive=True, group="blender-scene")`
   worker `_follow_scene` follows `subscribe_armatures`: each `OpenFile` sets
@@ -242,6 +238,23 @@ in the app (analogous to a route in a web app).
   Input, or to no when there is none. Pressing the
   button calls `run`. When `run` returns `True`, the panel is removed and only
   the base checks gate yes. Writes nothing itself.
+- `delete_spec_modal.py` — `DeleteSpecModal(spec, results_dir, models_dir)`,
+  an `OverrideConfirmModal` whose `confirm_text` is the spec's stem, and
+  whose question `Delete spec <stem>?` is bold `$warning` with the stem in
+  `$primary`. Its `find_override` only looks inside `models_dir` (the spec's
+  namespace): `discovery.find_blend_files` there, then `results.linked_specs`
+  for the results files naming the spec. A missing directory finds none. When
+  there are any, it returns an `Override` whose note starts with a bold
+  `Delete blocked:`, with the label `Clear links`, the phrase `CLEAR <n>
+  LINKS`, and `clear_links` over them as `run`. `clear_links(app, paths)`
+  saves each results file's `unlink()`, stopping with an error notice at the
+  first failed load or save; the dashboard's `x` uses it too.
+  `confirm_delete_spec(app, spec, results_dir, models_dir)` runs the whole
+  flow from a worker (dashboard `d`, Spec screen `d`): it `push_screen_wait`s
+  the modal, and on yes calls `specs_store.delete`. A file already gone is an
+  information toast (`<name>.json was already deleted.`), any other `OSError`
+  an error notice. It returns `True` once the file is gone. The caller
+  refreshes its own view.
 - `godot_detail.py` — the other detail screen (`godot-detail` in `SCREENS`).
   Still a **placeholder**: it renders the configured value it owns plus a
   `#placeholder-note`. It exists so navigation is uniform and no `enter` is a
@@ -287,8 +300,8 @@ in the app (analogous to a route in a web app).
 
 ## Conventions
 - One screen per file, named `<Name>Screen`. The value-returning screens are the
-  deliberate exceptions — `SetupWizard`, `NewSpecModal`, `ConfirmModal` and
-  `OverrideConfirmModal` are
+  deliberate exceptions — `SetupWizard`, `NewSpecModal`, `ConfirmModal`,
+  `OverrideConfirmModal` and `DeleteSpecModal` are
   flows that return a result, not landing views, and are named for what they are.
 - Register landing screens in `ModelMetaApp.SCREENS` and navigate with
   `push_screen` / `pop_screen`; push value-returning screens with
