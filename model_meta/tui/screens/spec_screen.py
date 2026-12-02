@@ -285,7 +285,7 @@ class SpecScreen(Layout):
                     ),
                 ],
                 config=ConfirmModalConfig(
-                    page_title="Sync Bones", labels=("Decline", "Accept")
+                    modal_title="Sync Bones", labels=("Decline", "Accept")
                 ),
             )
         )

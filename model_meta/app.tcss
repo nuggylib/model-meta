@@ -82,13 +82,35 @@ SubSectionHeading {
     padding-right: 1;
 }
 
-/* Fills the rest of the body and centers its children, a line apart. `align`
-   centers the children's combined box, not each child, so one full-width child
-   would pull the rest left. Each child spans the width and centers its own
-   content instead. */
+/* Centers its children, a line apart. `align` would center the children's
+   combined box, not each child, so one full-width child would pull the rest
+   left. Each child spans the width and centers its own content instead. */
 .centered {
-    height: 1fr;
+    height: auto;
+}
+
+/* Floats the frame over the dimmed screen below it. */
+ModalScreen {
     align: center middle;
+}
+
+.modal-frame {
+    width: 80%;
+    max-width: 60;
+    padding: 1 2;
+    border: round $accent;
+    background: $surface;
+}
+
+/* Lines the heading up with the title and body; the frame already pads them. */
+.modal-frame > .layout-heading-content {
+    margin: 1 0 0 0;
+    padding: 0;
+}
+
+.modal-body {
+    height: auto;
+    max-height: 70vh;
 }
 
 .centered > * {

@@ -12,11 +12,12 @@ from textual.widget import Widget
 from textual.widgets import Button, Input, Static
 from textual.widgets.button import ButtonVariant
 
-from model_meta.tui.templates.layout import Layout
+from model_meta.tui.bindings import MOVE
+from model_meta.tui.templates.modal import Modal
 
 
 class ConfirmModalConfig(NamedTuple):
-    page_title: str = "Confirm"
+    modal_title: str = "Confirm"
     labels: tuple[str, str] = ("No", "Yes")
     # Yes stays disabled until the Input matches it exactly.
     confirm_text: str | None = None
@@ -26,12 +27,11 @@ class ConfirmModalConfig(NamedTuple):
 _DEFAULT_CONFIG = ConfirmModalConfig()
 
 
-class ConfirmModal(Layout):
+class ConfirmModal(Modal[bool]):
     BINDINGS = [
-        ("escape", "cancel", "Cancel"),
+        *MOVE,
         Binding("left", "app.focus_previous", show=False),
         Binding("right", "app.focus_next", show=False),
-        Binding("q", "noop", show=False),
     ]
 
     def __init__(
@@ -42,8 +42,8 @@ class ConfirmModal(Layout):
         heading: Sequence[Widget] = (),
         config: ConfirmModalConfig = _DEFAULT_CONFIG,
     ) -> None:
-        page_title, labels, confirm_text, yes_variant = config
-        super().__init__(page_title=page_title)
+        modal_title, labels, confirm_text, yes_variant = config
+        super().__init__(modal_title)
         self.question = question
         self._details = details
         self._heading = heading
@@ -96,9 +96,6 @@ class ConfirmModal(Layout):
 
     def action_cancel(self) -> None:
         self.dismiss(False)
-
-    def action_noop(self) -> None:
-        """Absorb `q` so the app's global quit can't fire from the dialog."""
 
     @on(Button.Pressed, "#confirm-yes")
     def _on_yes(self) -> None:

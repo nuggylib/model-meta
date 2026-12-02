@@ -209,16 +209,16 @@ in the app (analogous to a route in a web app).
   `Footer`, `q` shadowed. Never name a method `_name` here: `DOMNode` keeps
   the widget's name there.
 - `link_spec_modal.py` — `LinkSpecModal(model_name, specs)`, a
-  `ModalScreen[str | None]`: an `OptionList` of the given spec names. Returns
-  the chosen name, or `None` on `escape`. The caller loads and filters
-  `specs`, so the modal does no I/O. With no specs it shows `#no-specs` and
-  only `escape` works. Writes nothing. Own `Footer`, `q` shadowed.
+  `Modal[str | None]` titled `Link <model> to a spec…`: a `.max-five-rows`
+  `OptionList` of the given spec names. Returns the chosen name, or `None` on
+  `escape`. The caller loads and filters `specs`, so the modal does no I/O.
+  With no specs it shows `#no-specs` and only `escape` works. Writes nothing.
 - `confirm_modal.py` — `ConfirmModal(question=None, details=(), *,
-  heading=(), config=ConfirmModalConfig())`, a full `Layout` page that
-  returns a bool. `ConfirmModalConfig(page_title="Confirm", labels=("No",
+  heading=(), config=ConfirmModalConfig())`, a `Modal[bool]`.
+  `ConfirmModalConfig(modal_title="Confirm", labels=("No",
   "Yes"), confirm_text=None, yes_variant="default")`. `yes_variant` is the yes
   button's Textual `variant` (the spec delete passes `"warning"`). No carries
-  `.field-label` for the one-column gap before yes. `heading` widgets go in the fixed heading. The
+  `.field-label` for the one-column gap before yes. `heading` widgets go in the modal's heading. The
   body is one `.centered` group: the question if given (a `str` renders with
   `markup=False`; pass `Content` to style it), the `details` widgets, a
   `.fill-width` `#confirm-input` when `confirm_text` is set, then the no and
@@ -226,9 +226,10 @@ in the app (analogous to a route in a web app).
   centers its own content: a `Static` its text, a `HorizontalGroup` its
   buttons (`.centered` in `app.tcss`). A lone button goes in a
   `HorizontalGroup` so it centers. Focus starts on the Input, else
-  on no. Yes is enabled only while `_can_confirm()`: the Input matches
-  `confirm_text` exactly, or there is none. `_sync_yes()` reapplies it. Yes →
-  `True`; no or `escape` → `False`. Writes nothing. `q` shadowed.
+  on no; `MOVE` steps through them. Yes is enabled only
+  while `_can_confirm()`: the Input matches `confirm_text` exactly, or there
+  is none. `_sync_yes()` reapplies it. Yes → `True`; no or `escape` →
+  `False`. Writes nothing.
 - `override_confirm_modal.py` — `OverrideConfirmModal(question=None,
   details=(), *, find_override, config)`, a `ConfirmModal` whose yes is also
   blocked by an `Override(note, label, phrase, run)`. On mount, yes shows
@@ -288,6 +289,8 @@ in the app (analogous to a route in a web app).
   deliberate exceptions — `SetupWizard`, `ConfirmModal`,
   `OverrideConfirmModal` and `DeleteSpecModal` are
   flows that return a result, not landing views, and are named for what they are.
+  Every `*Modal` subclasses `templates.modal.Modal`, so it floats over the
+  screen that opened it instead of replacing it.
 - Register landing screens in `ModelMetaApp.SCREENS` and navigate with
   `push_screen` / `pop_screen`; push value-returning screens with
   `push_screen_wait` from inside a `@work` worker.
