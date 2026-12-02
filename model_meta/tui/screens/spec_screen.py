@@ -240,6 +240,7 @@ class SpecScreen(Layout):
                 self.notify(f"Could not save {field.label}: {error}", severity="error")
                 return
             field.mark_saved(value)
+        self._refresh_bones()
         self.editing = False
         self.notify("Spec saved.")
 
@@ -321,13 +322,16 @@ class SpecScreen(Layout):
         except (OSError, ValueError) as error:
             self.notify(f"Could not sync bones: {error}", severity="error")
             return
+        self._refresh_bones()
+        self.notify("Required Bones synced.")
+
+    def _refresh_bones(self) -> None:
         try:
             self.query_one("#required-bones", SplitRowOptionList).set_entries(
                 self._bone_entries(self._load())
             )
         except NoMatches:
-            return
-        self.notify("Required Bones synced.")
+            pass
 
     def _open_file_name(self) -> str:
         if self.open_file is None:
@@ -344,6 +348,10 @@ class SpecScreen(Layout):
     def _bone_entries(spec: Spec | None) -> list[ListOption]:
         if spec is None:
             return []
+        if not spec.armature.object_name:
+            return [
+                ListOption("No armature set", "no-armature", label_style="b $error")
+            ]
         return [
             ListOption(bone, bone, parent)
             if parent != parenting.NO_PARENT

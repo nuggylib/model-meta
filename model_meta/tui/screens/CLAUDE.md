@@ -64,7 +64,9 @@ in the app (analogous to a route in a web app).
   in `compose_body`. Below it, under a Required Bones `SubSectionHeading`, a
   `#required-bones` `SplitRowOptionList` lists every `required_bones` bone in
   file order with its parent on the right, or `(none)` in `$text-muted` for a
-  root. `.max-five-rows` caps it at five rows, and more rows scroll. It is
+  root. With a blank armature name it's one bold `$error` `No armature set`
+  row instead. It's rebuilt after each save and sync. `.max-five-rows` caps it
+  at five rows, and more rows scroll. It is
   `readonly` outside edit mode, and `watch_editing` flips it with the fields.
   Selecting a bone does nothing yet. **Sync Bones:** under the list, a
   `#sync-bones` `DescribedButton` (a `secondary` button) runs the
