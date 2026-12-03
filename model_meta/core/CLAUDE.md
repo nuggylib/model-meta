@@ -111,10 +111,11 @@ storage, and connections to the external apps Model Meta validates against.
   `ValueError` unless `naming.validate` passes and the name is already
   normalized.
   - `MeshRolesSpec`: role name → a list of `RoleMesh`, one per mesh the role
-    expects. A `RoleMesh` requires `mesh` (the exact mesh name), `vtx_grp` (the
-    exact vertex group every vertex must be in) and `weight` (the weight every
-    vertex must have there). `material_slots` is optional and left out on
-    write when empty. Keys are written as `mesh`, `vtx_grp`, `weight`,
+    expects. A `RoleMesh` requires only `mesh` (the exact mesh name).
+    `vtx_grp` (the exact vertex group every vertex must be in) and `weight`
+    (the weight every vertex must have there) are `None` until set, so a mesh
+    can join a role before it's configured, and are left out on write while
+    `None`. `material_slots` is optional and left out on write when empty. Keys are written as `mesh`, `vtx_grp`, `weight`,
     `material_slots`. Errors name the entry, e.g. `mesh_roles.body[0].weight`.
   - `ArmatureSpec`: absent keys default (`""`, `{}`) and are written on save.
     `required_bones` maps each expected parent to its exact children and must
@@ -157,8 +158,8 @@ storage, and connections to the external apps Model Meta validates against.
   list[RoleMeshResult]]`: each role's list lines up with its spec entries, one
   `RoleMeshResult` per `RoleMesh`. A `RoleMeshResult` holds `mesh` (the
   entry's expected name), `exists` (whether the scene has it), then its
-  checks in spec order: `vtx_grp` and `weight` (always run, since the spec
-  requires them), `uv_unwrap` (a `UvUnwrapCheck`, `None` unless a material
+  checks in spec order: `vtx_grp` and `weight` (always run, failing while
+  unset in the spec), `uv_unwrap` (a `UvUnwrapCheck`, `None` unless a material
   expects the mesh) and `material_slots` (`None` when the entry lists none).
   Then come that mesh's own `modifiers` and `extra`. It's written as
   `{"mesh", "exists", "<check>": {"passed", "failures"}, ..., "modifiers":

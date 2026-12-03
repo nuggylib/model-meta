@@ -8,7 +8,7 @@ from textual.widgets.button import ButtonVariant
 class ButtonInput(HorizontalGroup):
     def __init__(
         self,
-        label: str,
+        btn_label: str,
         *,
         placeholder: str = "",
         unlock_text: str | None = None,
@@ -17,7 +17,7 @@ class ButtonInput(HorizontalGroup):
     ) -> None:
         """With `unlock_text`, the button stays disabled until the Input matches it exactly."""
         super().__init__(id=id)
-        self._label = label
+        self._label = btn_label
         self._placeholder = placeholder
         self._unlock_text = unlock_text
         self._variant = variant

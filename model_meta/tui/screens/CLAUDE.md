@@ -90,7 +90,36 @@ in the app (analogous to a route in a web app).
   row instead. It's rebuilt after each save and sync. `.max-five-rows` caps it
   at five rows, and more rows scroll. It is
   `readonly` outside edit mode, and `watch_editing` flips it with the fields.
-  Selecting a bone does nothing yet. **Sync Bones:** under the list, a
+  Selecting a bone does nothing yet. **Mesh Roles:** after Sync Bones, an
+  `#add-role` `ButtonInput`, then `#mesh-roles` with one `_role_group` per
+  role in file order. **Add Role** trims the name and checks
+  `mesh_roles.validate_name` against a fresh load, then refuses a name whose
+  `naming.kebab` matches an existing role's (their tables would share an
+  id). A problem is an error toast and keeps the text. Otherwise it writes
+  an empty role through `store.add_mesh_role`, mounts its group at the end
+  of `#mesh-roles` and clears the Input. Each group is a heading row (`ROLE: <name>`, then a `+` `Button.bare` on the
+  right, whose `name` is the role) over a `#mesh-role-<kebab name>`
+  `DataTable` of the role's meshes (`mesh`, `vtx_grp`, `weight`,
+  `material_slots`), built in `compose_body`. An unset `vtx_grp` or `weight`
+  shows `<not set>` in `$accent`. **Add meshes:** `+` runs the
+  `@work(exclusive=True, group="add-meshes")` worker. With the bridge down or
+  Blender busy it toasts and stops, like Sync Bones. Otherwise it
+  `push_screen_wait`s a `ConfirmModal` titled `Add meshes`, with Sync Bones'
+  heading (`_scene_heading`) plus a `Role` line (`$secondary`, as in the
+  role's heading row), a `.max-ten-rows` `PickList` of every scene
+  mesh, and **Cancel** / **Save**. Meshes already in the role are locked. A
+  mesh in other roles stays pickable, with `N other role(s)` on the right.
+  Save appends the picked meshes as bare `RoleMesh(mesh)` entries through
+  `store.update_mesh_role`, skipping any the file already lists, and
+  refreshes that role's table. **Edit mesh:** each table is a row-cursor
+  `DataTable` whose `name` is its role. Selecting a row runs the
+  `@work(exclusive=True, group="edit-mesh")` worker, which reloads the spec,
+  finds the entry by the row's mesh name (gone is an error toast) and
+  `push_screen_wait`s a `RoleMeshModal` with the same heading as Add meshes
+  (`_role_heading`). On Save, it swaps the modal's `edited` entry in for the
+  one with the original name, through `store.update_mesh_role`. A mesh gone
+  from the file, or a rename onto another mesh in the role, is a
+  `ValueError` and an error toast. Then it refreshes that table. **Sync Bones:** under the list, a
   `#sync-bones` `DescribedButton` (a `secondary` button) runs the
   `@work(exclusive=True, group="sync-bones")` worker. Each check that fails
   shows a toast and stops, in this order: the bridge is down (error), Blender
@@ -122,9 +151,13 @@ in the app (analogous to a route in a web app).
   folder, and pops back to the dashboard once the spec is gone.
   **Connected file:** `compose_heading` shows a `#connected-file`
   `LabeledField`. On mount the `@work(exclusive=True, group="blender-scene")`
-  worker `_follow_scene` follows `subscribe_armatures`: each `OpenFile` sets
-  `bridge_connected` and `open_file` and clears `_scene_armatures`, and each
-  `Armatures` sets `_scene_armatures` (`None` while busy) for Sync Bones. It shows the path in `$secondary`, not
+  worker `_follow_scene` runs `subscribe_armatures` and `subscribe_meshes`
+  (an empty plan: only the mesh list) in one `asyncio.TaskGroup`, each
+  through `_follow(messages, keep)`. Each `OpenFile` sets `bridge_connected`
+  and `open_file` and clears that subscription's data only. `Armatures`
+  sets `_scene_armatures` (`None` while busy) for Sync Bones, and each
+  `MeshReport` sets `_scene_meshes` for Add meshes. `_from_scene(data)`
+  gives either one, or `None` after the down/busy toast. It shows the path in `$secondary`, not
   `$primary`: `$primary` marks a direct link, and this is only the file Blender
   has open now, not the spec's own model (spec creation can build from
   whatever scene is open). It shows `Unsaved file` for a never-saved `None`,
@@ -230,8 +263,10 @@ in the app (analogous to a route in a web app).
   yes buttons, `left`/`right` between them. Each child spans the width and
   centers its own content: a `Static` its text, a `HorizontalGroup` its
   buttons (`.centered` in `app.tcss`). A lone button goes in a
-  `HorizontalGroup` so it centers. Focus starts on the Input, else
-  on no; `MOVE` steps through them. Yes is enabled only
+  `HorizontalGroup` so it centers. Focus starts on the Input, else on the
+  first focusable `details` widget or descendant of one (Add meshes'
+  `PickList`, `RoleMeshModal`'s `mesh` Input), else on no; `MOVE` steps
+  through them. Yes is enabled only
   while `_can_confirm()`: the Input matches `confirm_text` exactly, or there
   is none. `_sync_yes()` reapplies it. Yes → `True`; no or `escape` →
   `False`. Writes nothing.
@@ -251,6 +286,22 @@ in the app (analogous to a route in a web app).
   Input, or to no when there is none. Pressing the
   button calls `run`. When `run` returns `True`, the panel is removed and only
   the base checks gate yes. Writes nothing itself.
+- `role_mesh_modal.py` — `RoleMeshModal(entry, taken, *, heading=())`, a
+  `ConfirmModal` titled `Edit mesh` with **Cancel** / **Save**, for one
+  `RoleMesh`. Its details are `EditableField`s labeled by JSON key: `#mesh`
+  (not blank, not in `taken`, the role's other mesh names), `#vtx-grp`
+  (blank leaves it unset, else at most `bones.MAX_BYTES`) and `#weight`
+  (blank leaves it unset, else `mesh_roles.parse_weight`). Then a
+  `material_slots` `SubSectionHeading` over `#material-slots`: one
+  `RemovableField` per slot, labeled `Slot N`, then an `Add` `ButtonInput`
+  (`#add-slot`). Add refuses a blank or repeated name with an error toast,
+  otherwise mounts a new `RemovableField` above it holding the name, shown
+  `-unsaved`. `-` removes its field and renumbers the rest. Save is enabled
+  only while every `LabeledInput` is valid and the slot names are unique;
+  each `Input.Changed` re-checks. On Save, its own `#confirm-yes` handler runs
+  before `ConfirmModal`'s and keeps the trimmed values in `edited` (with
+  `extra` kept), because a popped modal's widgets can't be queried. Writes
+  nothing.
 - `delete_spec_modal.py` — `DeleteSpecModal(spec, results_dir, models_dir)`
   (`results_dir` is the namespace's results folder, not `app.results_dir`),
   an `OverrideConfirmModal` whose `confirm_text` is the spec's stem, and

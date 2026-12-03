@@ -276,6 +276,16 @@ Button.secondary {
     }
 }
 
+/* Just its label: pair with `compact=True`, which drops the border. */
+Button.bare {
+    background: transparent;
+}
+
+/* As wide as its label, not Textual's 16-column minimum. */
+Button.fit {
+    min-width: 0;
+}
+
 * {
     scrollbar-color: #FFFFFF 50%;
     scrollbar-size-vertical: 1;
@@ -353,12 +363,12 @@ FixPanel .fix-step {
     height: auto;
 }
 
-EditableField {
+LabeledInput {
     margin-bottom: 1;
 }
 
 /* The Input's text sits on its second row, below the border. */
-EditableField > .field-label {
+LabeledInput > .field-label {
     padding-top: 1;
 }
 
@@ -367,7 +377,7 @@ EditableField Input.-unsaved {
     background: $accent;
 }
 
-EditableField Input.-invalid {
+LabeledInput Input.-invalid {
     background: $error 30%;
 }
 

@@ -100,22 +100,29 @@ class SplitRowOptionList(OptionList):
         self.clear_options()
         self.add_options(self._build(entries))
 
+    def replace_entry(self, entry: ListEntry) -> None:
+        """Restyles the row whose value is `entry.value`, keeping the highlight."""
+        self.replace_option_prompt(entry.value, self._row(entry))
+
     def _build(self, entries: Sequence[ListEntry]) -> list[Option | None]:
         built: list[Option | None] = []
         for idx, entry in enumerate(entries):
             # Add a separator before every entry EXCEPT the first one (idx = 0 fails the check)
             if idx:
                 built.append(None)
-            prompt = self._prompt(entry.label).stylize_before(entry.label_style)
-            if entry.detail is not None or entry.row_style:
-                right = (
-                    Content.styled(f"({entry.detail})", entry.detail_style)
-                    if entry.detail is not None
-                    else Content()
-                )
-                prompt = _SplitRow(prompt, right, entry.row_style)
-            built.append(Option(prompt, id=entry.value))
+            built.append(Option(self._row(entry), id=entry.value))
         return built
+
+    def _row(self, entry: ListEntry) -> Content | _SplitRow:
+        prompt = self._prompt(entry.label).stylize_before(entry.label_style)
+        if entry.detail is None and not entry.row_style:
+            return prompt
+        right = (
+            Content.styled(f"({entry.detail})", entry.detail_style)
+            if entry.detail is not None
+            else Content()
+        )
+        return _SplitRow(prompt, right, entry.row_style)
 
     def _prompt(self, label: str) -> Content:
         if self._delimiter is None:

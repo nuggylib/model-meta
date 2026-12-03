@@ -16,7 +16,7 @@ Textual, no UI.
   `missing_bones`. `NO_PARENT` bones aren't checked for a parent.
 - `mesh_roles.py` — the `mesh_roles` check.
   - `plan(roles, materials, meshes)`: a `WeightTarget` for each role entry
-    whose mesh is in the scene and has its `vtx_grp`, then one textured
+    with a `weight` whose mesh is in the scene and has its `vtx_grp`, then one textured
     `MeshTarget` per mesh a material expects (for UVs), then one per role
     mesh in the scene (for modifiers), deduped. The screen passes
     `functools.partial(plan, roles, materials)` to `subscribe_meshes`.
@@ -32,10 +32,12 @@ Textual, no UI.
     (`materials.NO_MESH`).
     - `vtx_grp` (always run): `{"mesh"}` when the mesh has no vertex group
       named exactly `vtx_grp`. Other groups, like recoloring ones, are
-      ignored.
+      ignored. An unset `vtx_grp` fails with `{"mesh", "error": "not set in
+      spec"}` (`NOT_SET`), so an unconfigured mesh never passes.
     - `weight` (always run): the group must have `vertices == assigned ==
       at_weight`. A failure is those counts, the bridge's `error`, or
-      `"no vertex group"` (`NO_VERTEX_GROUP`).
+      `"no vertex group"` (`NO_VERTEX_GROUP`). An unset `weight` fails with
+      `NOT_SET`.
     - `uv_unwrap` runs when a material expects the mesh, since baked maps
       need unwrapped UVs. No UV map fails with `{"mesh", "error": "no uv
       map"}` (`NO_UV_MAP`), and a bridge `error` fails with it. A mesh still

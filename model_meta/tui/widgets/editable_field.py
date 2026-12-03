@@ -1,13 +1,12 @@
-from rich.markup import escape
 from textual import on
-from textual.containers import HorizontalGroup
 from textual.message import Message
 from textual.reactive import reactive
-from textual.validation import Validator
-from textual.widgets import Input, Static
+from textual.widgets import Input
+
+from model_meta.tui.widgets.labeled_input import LabeledInput
 
 
-class EditableField(HorizontalGroup):
+class EditableField(LabeledInput):
     has_edits: reactive[bool] = reactive(False)
 
     class EditsChanged(Message):
@@ -19,51 +18,21 @@ class EditableField(HorizontalGroup):
         def control(self) -> "EditableField":
             return self.field
 
-    def __init__(
-        self,
-        label: str,
-        value: str,
-        validators: list[Validator] | None = None,
-        id: str | None = None,
-        disabled: bool = False,
-    ) -> None:
-        super().__init__(id=id, disabled=disabled)
-        self._label = label
-        self._saved = value
-        self._validators = validators or []
-
-    def compose(self):
-        yield Static(f"[b $secondary]{escape(self._label)}:[/]", classes="field-label")
-        yield Input(self._saved, validators=self._validators, classes="fill-width")
-
-    @property
-    def label(self) -> str:
-        return self._label
-
-    @property
-    def value(self) -> str:
-        return self.query_one(Input).value
-
-    @property
-    def is_valid(self) -> bool:
-        return self.query_one(Input).is_valid
-
     def mark_saved(self, value: str) -> None:
         """Sets the Input to `value` too, so a trimmed save shows what was written."""
-        self._saved = value
-        self.query_one(Input).value = value
+        self._initial = value
+        self.value = value
         self._refresh_edits()
 
     def revert(self) -> None:
-        self.mark_saved(self._saved)
+        self.mark_saved(self._initial)
 
     @on(Input.Changed)
-    def _on_changed(self, event: Input.Changed) -> None:
-        event.stop()
+    def _on_changed(self) -> None:
         self._refresh_edits()
 
     def _refresh_edits(self) -> None:
-        self.has_edits = self.value != self._saved
+        self.has_edits = self.value != self._initial
         self.query_one(Input).set_class(self.has_edits, "-unsaved")
 
     def watch_has_edits(self) -> None:

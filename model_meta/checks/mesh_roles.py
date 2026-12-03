@@ -24,6 +24,7 @@ from model_meta.core.spec import MaterialsSpec, MeshRolesSpec, RoleMesh
 OLD_UVS_ADDON = f"add-on before {'.'.join(map(str, UVS_VERSION))}"
 NO_UV_MAP = "no uv map"
 NO_VERTEX_GROUP = "no vertex group"
+NOT_SET = "not set in spec"
 
 
 def plan(
@@ -42,7 +43,7 @@ def plan(
             if mesh is None:
                 continue
             present[mesh.name] = None
-            if entry.vtx_grp in mesh.vertex_groups:
+            if entry.weight is not None and entry.vtx_grp in mesh.vertex_groups:
                 weights[_weight_target(entry)] = None
     return (
         list(weights),
@@ -103,12 +104,16 @@ def _failed(field: str, error: str) -> FieldCheck:
 
 
 def _vtx_grp(entry: RoleMesh, mesh: SceneMesh, _scene: _Scene) -> FieldCheck:
+    if entry.vtx_grp is None:
+        return FieldCheck([{"mesh": mesh.name, "error": NOT_SET}])
     if entry.vtx_grp in mesh.vertex_groups:
         return FieldCheck([])
     return FieldCheck([{"mesh": mesh.name}])
 
 
 def _weight(entry: RoleMesh, mesh: SceneMesh, scene: _Scene) -> FieldCheck:
+    if entry.weight is None:
+        return FieldCheck([{"mesh": mesh.name, "error": NOT_SET}])
     if entry.vtx_grp not in mesh.vertex_groups:
         return FieldCheck([{"mesh": mesh.name, "error": NO_VERTEX_GROUP}])
     result = scene.weights[_weight_target(entry)]

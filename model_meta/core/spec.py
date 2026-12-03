@@ -18,19 +18,22 @@ _TEXTURE_MAP_KEYS = ("expected_meshes",)
 @dataclass
 class RoleMesh:
     mesh: str
-    vtx_grp: str
-    weight: float
+    vtx_grp: str | None = None
+    weight: float | None = None
     material_slots: list[str] = field(default_factory=list)
     extra: dict[str, object] = field(default_factory=dict)
 
     @classmethod
     def from_dict(cls, data: object, where: str) -> Self:
-        """Raises `ValueError` for a malformed entry. Only `material_slots` is optional."""
+        """Raises `ValueError` for a malformed entry. Only `mesh` is required."""
         if not isinstance(data, dict):
             raise ValueError(f"`{where}` is not an object.")
+        vtx_grp = data.get("vtx_grp")
+        if vtx_grp is not None and not isinstance(vtx_grp, str):
+            raise ValueError(f"`{where}.vtx_grp` is not a string.")
         weight = data.get("weight")
-        if not isinstance(weight, (int, float)) or isinstance(
-            weight, bool
+        if weight is not None and (
+            not isinstance(weight, (int, float)) or isinstance(weight, bool)
         ):  # bool is an int
             raise ValueError(f"`{where}.weight` is not a number.")
         material_slots = data.get("material_slots", [])
@@ -38,18 +41,22 @@ class RoleMesh:
             raise ValueError(f"`{where}.material_slots` is not a list of strings.")
         return cls(
             mesh=_required_str(data, where, "mesh"),
-            vtx_grp=_required_str(data, where, "vtx_grp"),
+            vtx_grp=vtx_grp,
             weight=weight,
             material_slots=material_slots,
             extra=_extra(data, _ROLE_MESH_KEYS),
         )
 
     def to_dict(self) -> dict:
+        set_fields = {
+            key: value
+            for key, value in (("vtx_grp", self.vtx_grp), ("weight", self.weight))
+            if value is not None
+        }
         slots = {"material_slots": self.material_slots} if self.material_slots else {}
         return {
             "mesh": self.mesh,
-            "vtx_grp": self.vtx_grp,
-            "weight": self.weight,
+            **set_fields,
             **slots,
             **self.extra,
         }

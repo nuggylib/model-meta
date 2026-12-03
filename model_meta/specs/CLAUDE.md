@@ -15,8 +15,9 @@ disk. **No Textual, no UI.**
   (an empty root list) and `modifiers.required.skinned_meshes: ["ARMATURE"]`.
 - `naming.py` — `normalize(raw)` and `validate(raw)`: the rules a model-type
   name must satisfy to be both a filename and a stored value.
-  `namespace(models_dir)` turns the directory's name into lowercase
-  kebab-case (`DoomBuggies` → `doom-buggies`, `My Cars` → `my-cars`).
+  `kebab(name)` turns a name into lowercase kebab-case (`DoomBuggies` →
+  `doom-buggies`, `My Cars` → `my-cars`). `namespace(models_dir)` is
+  `kebab` of the directory's name.
   Directories whose names differ only in case or punctuation share a folder.
 - `bones.py` — pure bone-name logic: `split`, `validate_name` (63-byte
   Blender limit, no empty segments), `next_missing`, `validate_inverse`,

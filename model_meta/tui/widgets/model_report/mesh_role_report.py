@@ -76,6 +76,7 @@ class MeshRoleReport(VerticalGroup):
         ]
 
     def _collect_fixes(self) -> list[str | Content]:
+        spec_issues: list[str | Content] = []
         missing_mesh_issues: list[str | Content] = []
         vtx_grp_issues: list[str | Content] = []
         weight_issues: list[str | Content] = []
@@ -84,6 +85,22 @@ class MeshRoleReport(VerticalGroup):
             # Results can predate a spec edit, so match entries by mesh name.
             specs = {entry.mesh: entry for entry in entries}
             for result in self._mesh_roles_result.get(role, []):
+                entry = specs.get(result.mesh)
+                if entry is not None:
+                    if entry.vtx_grp is None:
+                        spec_issues.append(
+                            Content.from_markup(
+                                "[$warning]Set a vertex group for mesh [b $primary]$mesh[/] in the spec.[/]",
+                                mesh=result.mesh,
+                            )
+                        )
+                    if entry.weight is None:
+                        spec_issues.append(
+                            Content.from_markup(
+                                "[$warning]Set a weight for mesh [b $primary]$mesh[/] in the spec.[/]",
+                                mesh=result.mesh,
+                            )
+                        )
                 if not result.exists:
                     missing_mesh_issues.append(
                         Content.from_markup(
@@ -93,8 +110,11 @@ class MeshRoleReport(VerticalGroup):
                         )
                     )
                     continue
-                entry = specs.get(result.mesh)
-                if entry is not None and not result.vtx_grp.passed:
+                if (
+                    entry is not None
+                    and entry.vtx_grp is not None
+                    and not result.vtx_grp.passed
+                ):
                     vtx_grp_issues.append(
                         Content.from_markup(
                             "Add vertices for mesh [b $primary]$mesh[/] to vertex group [b $primary]$vtx_grp[/].",
@@ -104,6 +124,7 @@ class MeshRoleReport(VerticalGroup):
                     )
 
         return [
+            *spec_issues,
             *missing_mesh_issues,
             *vtx_grp_issues,
             *weight_issues,

@@ -41,14 +41,23 @@ in the screen that owns it.
   added) and a `Static` of `val`, which is markup or `Content` the caller
   styles. `val_id` sets the value's id, so a screen can `update` it later
   (`#file-path`). Display-only. Used on the model report heading.
-- `editable_field.py` — `EditableField(HorizontalGroup)`, `LabeledField`'s
-  shape with an `Input` (`.fill-width`) for the value. `validators` are
-  Textual's, so an invalid value gets Input's own `-invalid` class. A value
-  differing from the last saved one sets `has_edits` and `-unsaved` on the
-  Input, and each flip posts `EditableField.EditsChanged`. It never writes:
-  the screen saves, then calls `mark_saved(value)`; `revert()` restores the
-  saved value. `disabled` passes through, for a screen's edit mode. Styled in `app.tcss` by
-  type. Used on `SpecScreen`.
+- `labeled_input.py` — `LabeledInput(HorizontalGroup)`, `LabeledField`'s
+  shape with an `Input` (`.fill-width`) for the value: a bold `$secondary`
+  `label:`. `validators` are Textual's, so an invalid value gets Input's own
+  `-invalid` class. A validator that should allow blank must pass `""`
+  itself. `label` and `value` are settable; `disabled` passes through, for
+  a screen's edit mode. Styled in `app.tcss` by type, which covers its
+  subclasses.
+- `editable_field.py` — `EditableField(LabeledInput)`. A value differing
+  from the last saved one sets `has_edits` and `-unsaved` on the Input, and
+  each flip posts `EditableField.EditsChanged`. `Input.Changed` still
+  bubbles, so a form can re-check on each keystroke. It never writes: the
+  screen saves, then calls `mark_saved(value)`; `revert()` restores the
+  saved value. Used on `SpecScreen` and in `RoleMeshModal`.
+- `removable_field.py` — `RemovableField(EditableField)` with an `$error`
+  `-` `Button.fit` at its right end. It posts the `Button`'s own `Pressed`;
+  the screen matches `RemovableField Button` and removes the field. Used for
+  `RoleMeshModal`'s material slots.
 - `described_button.py` — `DescribedButton(HorizontalGroup)`, a `Button` with
   a `.fill-width` `Static` description (markup or `Content`) beside it. The
   button carries `.field-label` for its width and gap, plus the caller's
@@ -62,7 +71,7 @@ in the screen that owns it.
   Textual variant. With `unlock_text`, the button stays disabled until the
   Input matches it exactly. It posts the `Button`'s
   own `Pressed`, so a screen matches it by an ancestor's id (`#override
-  Button`). Used in `OverrideConfirmModal`.
+  Button`). Used in `OverrideConfirmModal` and `RoleMeshModal` (`#add-slot`).
 
 - `split_row_option_list.py` — `SplitRowOptionList(OptionList)`, an
   `OptionList` built from `ListOption(label, value, detail, detail_style,
@@ -72,7 +81,8 @@ in the screen that owns it.
   `label_style` styles the label. `row_style` (e.g. a background) sits under
   both across the full row, so a row with one is a single truncated line even
   without a detail. `delimiter` colors each label's text after its last occurrence
-  `$primary`. `set_entries` replaces every row. Shows `enter Select` and
+  `$primary`. `set_entries` replaces every row, and `replace_entry` restyles
+  the one row with the entry's `value`, keeping the highlight. Shows `enter Select` and
   `↑↓/jk Move` in the footer. `readonly` (a reactive, also a constructor
   arg) makes it unfocusable (blurring it if focused) and ignores clicks, but
   keeps mouse-wheel scrolling, which `disabled` would block. Used by `OptionListContainer`, one per tab, and
@@ -89,6 +99,13 @@ in the screen that owns it.
   `- label` in bold `$error` with its detail always in `$text-muted`, on
   `$error-muted`. Option ids are `+label` / `-label`, so a bone can be both.
   Used in `SpecScreen`'s Sync Bones `ConfirmModal`.
+- `pick_list.py` — `PickList(SplitRowOptionList)`, a multi-pick list built
+  from `Pick(label, locked, detail)` entries; each label is its row's value,
+  so labels must be unique. Selecting a row (`enter` or a click) toggles it,
+  unless it's `locked` (already saved). A locked row is `on $success-muted`,
+  a picked one `on $accent-muted`, and the detail is `$text-muted`.
+  `picked` is the picked labels in list order. Used in `SpecScreen`'s Add
+  meshes `ConfirmModal`.
 - `app_footer.py` — `AppFooter(Footer)`, the footer `Layout` composes: the
   bindings, then a `BlenderStatusLabel` that `watch`es the app's
   `blender_status`. `Footer` recomposes on every bindings change, so the label

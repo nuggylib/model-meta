@@ -79,8 +79,19 @@ class ConfirmModal(Modal[bool]):
         self._focus_first()
 
     def _focus_first(self) -> None:
-        first = "#confirm-no" if self._confirm_text is None else "#confirm-input"
-        self.query_one(first).focus()
+        if self._confirm_text is not None:
+            self.query_one("#confirm-input").focus()
+            return
+        detail = next(
+            (
+                widget
+                for detail in self._details
+                for widget in (detail, *detail.query("*"))
+                if widget.focusable
+            ),
+            None,
+        )
+        (detail or self.query_one("#confirm-no")).focus()
 
     def _can_confirm(self) -> bool:
         if self._confirm_text is None:

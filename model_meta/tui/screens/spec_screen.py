@@ -1,41 +1,52 @@
-from collections.abc import Callable
+import asyncio
+from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, TypeVar, cast
 
 from rich.markup import escape
+from rich.text import Text
 from textual import on, work
 from textual.binding import Binding
-from textual.containers import VerticalGroup
+from textual.containers import HorizontalGroup, VerticalGroup
 from textual.content import Content
 from textual.css.query import NoMatches
 from textual.reactive import reactive
 from textual.validation import Function
-from textual.widgets import Button, Static
+from textual.widgets import Button, DataTable, Input, Static
 
 from model_meta.core.blender_bridge import (
     Armatures,
     BridgeError,
+    MeshReport,
     OpenFile,
     SceneArmature,
+    SceneMesh,
     subscribe_armatures,
+    subscribe_meshes,
 )
-from model_meta.core.spec import Spec
-from model_meta.specs import bones, naming, parenting, store
+from model_meta.core.spec import MeshRolesSpec, RoleMesh, Spec
+from model_meta.specs import bones, mesh_roles, naming, parenting, store
 from model_meta.tui.screens.confirm_modal import ConfirmModal, ConfirmModalConfig
 from model_meta.tui.screens.delete_spec_modal import confirm_delete_spec
+from model_meta.tui.screens.role_mesh_modal import RoleMeshModal
 from model_meta.tui.templates.layout import Layout
 from model_meta.tui.widgets.app_footer import BlenderStatus
+from model_meta.tui.widgets.button_input import ButtonInput
 from model_meta.tui.widgets.described_button import DescribedButton
 from model_meta.tui.widgets.diffs_list import Diff, DiffsList
 from model_meta.tui.widgets.editable_field import EditableField
 from model_meta.tui.widgets.labeled_field import LabeledField
+from model_meta.tui.widgets.pick_list import Pick, PickList
 from model_meta.tui.widgets.section_description import SectionDescription
 from model_meta.tui.widgets.split_row_option_list import ListOption, SplitRowOptionList
 from model_meta.tui.widgets.sub_section_heading import SubSectionHeading
 
 if TYPE_CHECKING:
     from model_meta.app import ModelMetaApp
+
+SceneData = TypeVar("SceneData", Armatures, MeshReport)
+SceneItems = TypeVar("SceneItems", list[SceneArmature], list[SceneMesh])
 
 
 class SpecScreen(Layout):
@@ -57,6 +68,7 @@ class SpecScreen(Layout):
         self.models_dir = models_dir
         # None until the bridge reports them, and while Blender is busy.
         self._scene_armatures: list[SceneArmature] | None = None
+        self._scene_meshes: list[SceneMesh] | None = None
         self.description = (
             f"This is the spec defintion for [b $primary]{path.stem}[/]. Specs define the expected attributes"
             " for all linked models. While it is possible to create a spec from scratch, it's better to have a"
@@ -143,11 +155,97 @@ class SpecScreen(Layout):
                     " concepts within model-meta that group together related meshes. "
                 ),
             )
+            yield Static(
+                "To add a new mesh role, provide a name for the new role, then click the 'Add Role' button.",
+                classes="gap-below",
+            )
+            yield ButtonInput(
+                btn_label="Add Role", placeholder="Mesh role name", id="add-role"
+            )
+            yield VerticalGroup(
+                *(
+                    self._role_group(role, meshes)
+                    for role, meshes in (spec.mesh_roles if spec else {}).items()
+                ),
+                id="mesh-roles",
+            )
 
     def on_mount(self) -> None:
         self._follow_scene()
         # init=False: the _follow_scene above already covers the status at mount.
         self.watch(self.app, "blender_status", self._on_blender_status, init=False)
+
+    def _role_group(self, role: str, meshes: list[RoleMesh]) -> VerticalGroup:
+        return VerticalGroup(
+            HorizontalGroup(
+                Static(
+                    f"[b]ROLE: [$secondary]{escape(role)}[/][/]", classes="fill-width"
+                ),
+                Button(
+                    "+",
+                    tooltip="Add meshes to role",
+                    compact=True,
+                    name=role,
+                    classes="bare fit",
+                ),
+                classes="mesh-role-heading",
+            ),
+            self._role_table(role, meshes),
+        )
+
+    @on(Button.Pressed, "#add-role Button")
+    async def _on_add_role(self) -> None:
+        field = self.query_one("#add-role Input", Input)
+        name = field.value.strip()
+        spec = self._load()
+        if spec is None:
+            return
+        if problem := self._role_name_problem(name, spec.mesh_roles):
+            self.notify(problem, severity="error")
+            return
+        try:
+            store.add_mesh_role(self.path, name, [])
+        except (OSError, ValueError) as error:
+            self.notify(f"Could not add the role: {error}", severity="error")
+            return
+        await self.query_one("#mesh-roles").mount(self._role_group(name, []))
+        field.value = ""
+        self.notify(f"Added role [b $secondary]{escape(name)}[/].")
+
+    @staticmethod
+    def _role_name_problem(name: str, roles: MeshRolesSpec) -> str | None:
+        if problem := mesh_roles.validate_name(name, roles):
+            return problem
+        # Two names with one kebab form would share a table id.
+        if any(naming.kebab(role) == naming.kebab(name) for role in roles):
+            return f"'{name}' is too close to an existing role name."
+        return None
+
+    def _role_table(self, role: str, meshes: list[RoleMesh]) -> DataTable:
+        table = DataTable(cursor_type="row", name=role, id=self._role_table_id(role))
+        table.add_columns("mesh", "vtx_grp", "weight", "material_slots")
+        table.add_rows(self._mesh_rows(meshes))
+        return table
+
+    @staticmethod
+    def _role_table_id(role: str) -> str:
+        # A prefix: an id can't start with a digit, and a role name can.
+        return f"mesh-role-{naming.kebab(role)}"
+
+    def _mesh_rows(self, meshes: list[RoleMesh]) -> list[tuple[Text, ...]]:
+        # DataTable renders Rich Text, which can't resolve theme variables.
+        not_set = Text("<not set>", style=self.app.theme_variables["accent"])
+        return [
+            (
+                Text(m.mesh),
+                not_set if m.vtx_grp is None else Text(m.vtx_grp),
+                not_set
+                if m.weight is None
+                else Text(mesh_roles.format_weight(m.weight)),
+                Text(mesh_roles.format_material_slots(m.material_slots)),
+            )
+            for m in meshes
+        ]
 
     def _on_blender_status(self, status: BlenderStatus | None) -> None:
         # Wait for bridge_version, not just running: Blender is up before its add-on listens.
@@ -162,19 +260,43 @@ class SpecScreen(Layout):
     @work(exclusive=True, group="blender-scene")
     async def _follow_scene(self) -> None:
         try:
-            async with aclosing(subscribe_armatures()) as messages:
-                async for message in messages:
-                    if isinstance(message, OpenFile):
-                        self.open_file = message.path
-                        self.bridge_connected = True
-                        self._scene_armatures = None
-                    elif isinstance(message, Armatures):
-                        self._scene_armatures = message.armatures
-        except BridgeError:
+            async with asyncio.TaskGroup() as group:
+                group.create_task(
+                    self._follow(subscribe_armatures(), self._keep_armatures)
+                )
+                group.create_task(
+                    self._follow(
+                        subscribe_meshes(lambda _meshes: ([], [], [])),
+                        self._keep_meshes,
+                    )
+                )
+        except* BridgeError:
             pass
         self.bridge_connected = False
         self.open_file = None
-        self._scene_armatures = None
+        self._keep_armatures(None)
+        self._keep_meshes(None)
+
+    async def _follow(
+        self,
+        messages: AsyncIterator[OpenFile | SceneData],
+        keep: Callable[[SceneData | None], None],
+    ) -> None:
+        """`keep(None)` on each `OpenFile`: the new file's data hasn't arrived yet."""
+        async with aclosing(messages):
+            async for message in messages:
+                if isinstance(message, OpenFile):
+                    self.open_file = message.path
+                    self.bridge_connected = True
+                    keep(None)
+                else:
+                    keep(message)
+
+    def _keep_armatures(self, message: Armatures | None) -> None:
+        self._scene_armatures = None if message is None else message.armatures
+
+    def _keep_meshes(self, message: MeshReport | None) -> None:
+        self._scene_meshes = None if message is None else message.meshes
 
     def _connected_file_text(self) -> str:
         if not self.bridge_connected:
@@ -281,12 +403,7 @@ class SpecScreen(Layout):
                         classes="fill-width max-ten-rows",
                     )
                 ],
-                heading=[
-                    LabeledField(label="Blender file", val=self._open_file_name()),
-                    LabeledField(
-                        label="Spec", val=f"[$primary]{escape(self.path.stem)}[/]"
-                    ),
-                ],
+                heading=self._scene_heading(),
                 config=ConfirmModalConfig(
                     modal_title="Sync Bones", labels=("Decline", "Accept")
                 ),
@@ -295,12 +412,130 @@ class SpecScreen(Layout):
         if accepted:
             self._write_bones(parents)
 
+    @on(Button.Pressed, ".mesh-role-heading Button")
+    def _on_add_meshes(self, event: Button.Pressed) -> None:
+        self._add_meshes(cast(str, event.button.name))
+
+    @work(exclusive=True, group="add-meshes")
+    async def _add_meshes(self, role: str) -> None:
+        meshes = self._from_scene(self._scene_meshes)
+        if meshes is None:
+            return
+        spec = self._load()
+        if spec is None:
+            return
+        picker = PickList(
+            [self._pick(mesh.name, role, spec.mesh_roles) for mesh in meshes],
+            classes="fill-width max-ten-rows",
+        )
+        saved = await self.app.push_screen_wait(
+            ConfirmModal(
+                details=[picker],
+                heading=self._role_heading(role),
+                config=ConfirmModalConfig(
+                    modal_title="Add meshes", labels=("Cancel", "Save")
+                ),
+            )
+        )
+        if saved and picker.picked:
+            self._write_meshes(role, picker.picked)
+
+    @staticmethod
+    def _pick(mesh: str, role: str, roles: MeshRolesSpec) -> Pick:
+        others = sum(
+            any(entry.mesh == mesh for entry in entries)
+            for name, entries in roles.items()
+            if name != role
+        )
+        return Pick(
+            mesh,
+            locked=any(entry.mesh == mesh for entry in roles.get(role, [])),
+            detail=f"{others} other role{'' if others == 1 else 's'}"
+            if others
+            else None,
+        )
+
+    def _write_meshes(self, role: str, meshes: list[str]) -> None:
+        def add(entries: list[RoleMesh]) -> list[RoleMesh]:
+            # Against the file as just read, so a hand edit can't duplicate one.
+            known = {entry.mesh for entry in entries}
+            return [*entries, *(RoleMesh(mesh) for mesh in meshes if mesh not in known)]
+
+        try:
+            store.update_mesh_role(self.path, role, role, add)
+        except (OSError, ValueError) as error:
+            self.notify(f"Could not add meshes: {error}", severity="error")
+            return
+        self._refresh_role(role)
+        self.notify(f"Meshes added to [b $secondary]{escape(role)}[/].")
+
+    @on(DataTable.RowSelected)
+    def _on_mesh_selected(self, event: DataTable.RowSelected) -> None:
+        mesh = cast(Text, event.data_table.get_row(event.row_key)[0]).plain
+        self._edit_mesh(cast(str, event.data_table.name), mesh)
+
+    @work(exclusive=True, group="edit-mesh")
+    async def _edit_mesh(self, role: str, mesh: str) -> None:
+        spec = self._load()
+        if spec is None:
+            return
+        entries = spec.mesh_roles.get(role, [])
+        entry = next((e for e in entries if e.mesh == mesh), None)
+        if entry is None:
+            self.notify(
+                f"[b $primary]{escape(mesh)}[/] is no longer in [b $secondary]{escape(role)}[/].",
+                severity="error",
+            )
+            return
+        modal = RoleMeshModal(
+            entry,
+            {e.mesh for e in entries if e.mesh != mesh},
+            heading=self._role_heading(role),
+        )
+        if await self.app.push_screen_wait(modal) and modal.edited is not None:
+            self._write_mesh(role, mesh, modal.edited)
+
+    def _write_mesh(self, role: str, mesh: str, edited: RoleMesh) -> None:
+        def swap(entries: list[RoleMesh]) -> list[RoleMesh]:
+            # Against the file as just read, so a hand edit isn't overwritten.
+            names = [entry.mesh for entry in entries]
+            if mesh not in names:
+                raise ValueError(f"'{mesh}' is no longer in this role.")
+            if edited.mesh != mesh and edited.mesh in names:
+                raise ValueError(f"'{edited.mesh}' is already in this role.")
+            return [edited if entry.mesh == mesh else entry for entry in entries]
+
+        try:
+            store.update_mesh_role(self.path, role, role, swap)
+        except (OSError, ValueError) as error:
+            self.notify(f"Could not save {mesh}: {error}", severity="error")
+            return
+        self._refresh_role(role)
+        self.notify(f"Saved [b $primary]{escape(edited.mesh)}[/].")
+
+    def _role_heading(self, role: str) -> list[LabeledField]:
+        return [
+            *self._scene_heading(),
+            LabeledField(label="Role", val=f"[$secondary]{escape(role)}[/]"),
+        ]
+
+    def _refresh_role(self, role: str) -> None:
+        spec = self._load()
+        if spec is None:
+            return
+        try:
+            table = self.query_one(f"#{self._role_table_id(role)}", DataTable)
+        except NoMatches:
+            return
+        table.clear()
+        table.add_rows(self._mesh_rows(spec.mesh_roles.get(role, [])))
+
     def _sync_plan(
         self,
     ) -> tuple[dict[str, str], list[parenting.BoneChange]] | None:
         """The scene armature's bone → parent map and its changes to the spec, or
         `None` (after a notice) when there is nothing to sync."""
-        armatures = self._connected_armatures()
+        armatures = self._from_scene(self._scene_armatures)
         if armatures is None:
             return None
         spec = self._load()
@@ -327,17 +562,24 @@ class SpecScreen(Layout):
             return None
         return parents, changes
 
-    def _connected_armatures(self) -> list[SceneArmature] | None:
-        """`None` (after a notice) when the bridge is down or Blender is busy."""
+    def _from_scene(self, data: SceneItems | None) -> SceneItems | None:
+        """Pass `_scene_armatures` or `_scene_meshes`. `None` (after a notice) when
+        the bridge is down or Blender is busy."""
         if not self.bridge_connected:
             self.notify(
                 "Blender must be running with the model-meta-bridge addon installed",
                 severity="error",
             )
             return None
-        if self._scene_armatures is None:
+        if data is None:
             self.notify("Blender is busy. Try again in a moment.", severity="warning")
-        return self._scene_armatures
+        return data
+
+    def _scene_heading(self) -> list[LabeledField]:
+        return [
+            LabeledField(label="Blender file", val=self._open_file_name()),
+            LabeledField(label="Spec", val=f"[$primary]{escape(self.path.stem)}[/]"),
+        ]
 
     def _write_bones(self, parents: dict[str, str]) -> None:
         try:

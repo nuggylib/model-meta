@@ -29,7 +29,11 @@ _RESERVED = frozenset(
 def namespace(models_dir: str | Path) -> str:
     """The specs subdirectory a models directory's specs live in. Empty for a
     name with no letters or digits."""
-    name = Path(models_dir).name
+    return kebab(Path(models_dir).name)
+
+
+def kebab(name: str) -> str:
+    """Empty for a name with no letters or digits."""
     name = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1-\2", name)
     name = re.sub(r"([a-z0-9])([A-Z])", r"\1-\2", name)
     return re.sub(r"[\W_]+", "-", name).strip("-").lower()
