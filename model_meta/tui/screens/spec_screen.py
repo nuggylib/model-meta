@@ -276,7 +276,10 @@ class SpecScreen(Layout):
         accepted = await self.app.push_screen_wait(
             ConfirmModal(
                 details=[
-                    DiffsList([self._diff(c) for c in changes], classes="fill-width")
+                    DiffsList(
+                        [self._diff(c) for c in changes],
+                        classes="fill-width max-ten-rows",
+                    )
                 ],
                 heading=[
                     LabeledField(label="Blender file", val=self._open_file_name()),

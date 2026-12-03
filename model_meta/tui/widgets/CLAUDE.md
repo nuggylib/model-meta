@@ -84,10 +84,10 @@ in the screen that owns it.
 - `diffs_list.py` — `DiffsList(SplitRowOptionList)`, an always-`readonly`
   git-style diff built from `Diff(added, label, detail, detail_style)`
   entries; `set_diffs` replaces them. It shows only what changed, as
-  `ListOption`s. An addition is `+ label` in bold `$primary` with its detail
-  in `detail_style` (default `$secondary`), on `$success 50%`. A removal is
-  `- label` in bold `$text-muted` with its detail always in `$text-muted`, on
-  `$error 50%`. Option ids are `+label` / `-label`, so a bone can be both.
+  `ListOption`s. An addition is `+ label` in bold `$success` with its detail in
+  `detail_style` (default `$secondary`), on `$success-muted`. A removal is
+  `- label` in bold `$error` with its detail always in `$text-muted`, on
+  `$error-muted`. Option ids are `+label` / `-label`, so a bone can be both.
   Used in `SpecScreen`'s Sync Bones `ConfirmModal`.
 - `app_footer.py` — `AppFooter(Footer)`, the footer `Layout` composes: the
   bindings, then a `BlenderStatusLabel` that `watch`es the app's

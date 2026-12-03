@@ -100,7 +100,9 @@ in the app (analogous to a route in a web app).
   toast (`$success`) says nothing changed. Otherwise it `push_screen_wait`s a
   `ConfirmModal` titled `Sync Bones`, with the open file's name (`$secondary`)
   and the spec's stem (`$primary`) in its heading, the changes as a
-  `.fill-width` `DiffsList` (a root's parent is `(none)` in `$text-muted`),
+  `.fill-width` `DiffsList` (a root's parent is `(none)` in `$text-muted`)
+  capped at ten rows by `.max-ten-rows`, so the list scrolls instead of the
+  modal body,
   and **Decline** / **Accept** buttons. Accept writes `parenting.from_parents` of that map through
   `store.replace_required_bones` and refreshes `#required-bones`. **Edit mode:** the fields start `disabled`; `e`
   (**Edit**, shown only outside edit mode) sets `editing`, which enables

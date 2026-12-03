@@ -39,14 +39,14 @@ def _entry(diff: Diff) -> ListOption:
             value=f"+{diff.label}",
             detail=diff.detail,
             detail_style=diff.detail_style,
-            label_style="b $primary",
-            row_style="on $success 50%",
+            label_style="b $success",
+            row_style="on $success-muted",
         )
     return ListOption(
         label=f"- {diff.label}",
         value=f"-{diff.label}",
         detail=diff.detail,
         detail_style="$text-muted",
-        label_style="b $text-muted",
-        row_style="on $error 50%",
+        label_style="b $error",
+        row_style="on $error-muted",
     )
