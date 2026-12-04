@@ -183,13 +183,19 @@ class SpecScreen(Layout):
                     classes="fill-width",
                 ),
                 Button(
-                    "+",
-                    tooltip="Add meshes to role",
+                    "DELETE",
+                    variant="error",
                     compact=True,
                     name=role,
-                    classes="bare fit",
+                    classes="delete-role fit",
                 ),
-                classes="mesh-role-heading gap-below",
+                classes="gap-below",
+            ),
+            Button(
+                "Add Mesh",
+                compact=True,
+                name=role,
+                classes="add-meshes gap-below",
             ),
             self._role_table(role, meshes),
         )
@@ -418,7 +424,36 @@ class SpecScreen(Layout):
         if accepted:
             self._write_bones(parents)
 
-    @on(Button.Pressed, ".mesh-role-heading Button")
+    @on(Button.Pressed, ".delete-role")
+    def _on_delete_role(self, event: Button.Pressed) -> None:
+        self._delete_role(cast(str, event.button.name))
+
+    @work(exclusive=True, group="delete-role")
+    async def _delete_role(self, role: str) -> None:
+        confirmed = await self.app.push_screen_wait(
+            ConfirmModal(
+                f"Delete role {role}?",
+                config=ConfirmModalConfig(
+                    modal_title="Delete Role", yes_variant="warning"
+                ),
+            )
+        )
+        if not confirmed:
+            return
+        try:
+            store.delete_mesh_role(self.path, role)
+        except (OSError, ValueError) as error:
+            self.notify(f"Could not delete the role: {error}", severity="error")
+            return
+        try:
+            table = self.query_one(f"#{self._role_table_id(role)}", DataTable)
+        except NoMatches:
+            return
+        if table.parent is not None:
+            await table.parent.remove()
+        self.notify(f"Deleted role [b $secondary]{escape(role)}[/].")
+
+    @on(Button.Pressed, ".add-meshes")
     def _on_add_meshes(self, event: Button.Pressed) -> None:
         self._add_meshes(cast(str, event.button.name))
 
