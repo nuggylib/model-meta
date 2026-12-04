@@ -227,7 +227,7 @@ class SpecScreen(Layout):
             cursor_type="row",
             name=role,
             id=self._role_table_id(role),
-            classes="gap-below",
+            classes="gap-below five-table-rows",
         )
         table.add_columns("mesh", "vtx_grp", "weight", "material_slots")
         table.add_rows(self._mesh_rows(meshes))

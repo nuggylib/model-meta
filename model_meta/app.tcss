@@ -50,6 +50,10 @@ SubSectionHeading {
     max-height: 21;  /* 10 options + 9 separators + 2 border */
 }
 
+.five-table-rows {
+    height: 6;  /* header + 5 rows */
+}
+
 .section-heading {
     width: 100%;
     background: $primary;

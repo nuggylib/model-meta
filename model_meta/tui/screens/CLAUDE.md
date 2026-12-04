@@ -100,7 +100,8 @@ in the app (analogous to a route in a web app).
   of `#mesh-roles` and clears the Input. Each group is a heading row (`ROLE: <name>`, then a `+` `Button.bare` on the
   right, whose `name` is the role) over a `#mesh-role-<kebab name>`
   `DataTable` of the role's meshes (`mesh`, `vtx_grp`, `weight`,
-  `material_slots`), built in `compose_body`. An unset `vtx_grp` or `weight`
+  `material_slots`), built in `compose_body`. `.five-table-rows` holds it at
+  five rows tall, even when empty, and more rows scroll. An unset `vtx_grp` or `weight`
   shows `<not set>` in `$accent`. **Add meshes:** `+` runs the
   `@work(exclusive=True, group="add-meshes")` worker. With the bridge down or
   Blender busy it toasts and stops, like Sync Bones. Otherwise it
