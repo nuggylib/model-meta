@@ -91,16 +91,17 @@ in the app (analogous to a route in a web app).
   at five rows, and more rows scroll. It is
   `readonly` outside edit mode, and `watch_editing` flips it with the fields.
   Selecting a bone does nothing yet. **Mesh Roles:** after Sync Bones, an
-  `#add-role` `ButtonInput`, then `#mesh-roles` with one `_role_group` per
+  `#add-role` `ButtonInput` (enabled only in edit mode), then `#mesh-roles` with one `_role_group` per
   role in file order. **Add Role** trims the name and checks
   `mesh_roles.validate_name` against a fresh load, then refuses a name whose
   `naming.kebab` matches an existing role's (their tables would share an
   id). A problem is an error toast and keeps the text. Otherwise it writes
   an empty role through `store.add_mesh_role`, mounts its group at the end
-  of `#mesh-roles` and clears the Input. Each group is a heading row (`ROLE: <name>`, then an `error`-variant
+  of `#mesh-roles` and clears the Input. Each group is a heading row (a `.role-name` `Role` `EditableField`
+  holding the name, enabled only in edit mode, then an `error`-variant
   `.delete-role` `DELETE` button on the right), an `.add-meshes` `Add Mesh`
   button, then a `#mesh-role-<kebab name>` `DataTable` of the role's meshes.
-  Both buttons' `name` is the role. **Delete role:** `DELETE` runs the
+  Both buttons' `name` is the role, and both are enabled only in edit mode. **Delete role:** `DELETE` runs the
   `@work(exclusive=True, group="delete-role")` worker, which
   `push_screen_wait`s a `ConfirmModal` titled `Delete Role` (`warning` yes).
   Yes calls `store.delete_mesh_role` (an error is an error toast) and removes
@@ -126,7 +127,8 @@ in the app (analogous to a route in a web app).
   one with the original name, through `store.update_mesh_role`. A mesh gone
   from the file, or a rename onto another mesh in the role, is a
   `ValueError` and an error toast. Then it refreshes that table. **Sync Bones:** under the list, a
-  `#sync-bones` `DescribedButton` (a `secondary` button) runs the
+  `#sync-bones` `DescribedButton` (a `secondary` button, enabled only in
+  edit mode) runs the
   `@work(exclusive=True, group="sync-bones")` worker. Each check that fails
   shows a toast and stops, in this order: the bridge is down (error), Blender
   is busy (warning), the spec can't be read, it has no armature name, or the
@@ -146,7 +148,11 @@ in the app (analogous to a route in a web app).
   (**Save**) only while editing with edits. Not `s`, which a focused Input
   takes as text. Save refuses if any edited field is invalid, then writes
   each edited field's trimmed value through its `_writers` entry (keyed by
-  field id), `mark_saved`s it, and leaves edit mode. `escape` outside edit
+  field id), `mark_saved`s it, and leaves edit mode. A `.role-name` field
+  instead renames the role its `saved_value` names: the new name gets Add
+  Role's checks against the other roles, `store.update_mesh_role` writes it,
+  and the role's group is rebuilt in place (a mounted table's id can't
+  change). The first failure is an error toast and stays in edit mode. `escape` outside edit
   mode leaves the page; in it, with no edits it leaves edit mode, and with
   edits a `@work(exclusive=True, group="confirm-discard")` worker
   `push_screen_wait`s `ConfirmModal("Discard unsaved changes?")`: Yes

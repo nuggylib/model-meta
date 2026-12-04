@@ -53,7 +53,7 @@ in the screen that owns it.
   each flip posts `EditableField.EditsChanged`. `Input.Changed` still
   bubbles, so a form can re-check on each keystroke. It never writes: the
   screen saves, then calls `mark_saved(value)`; `revert()` restores the
-  saved value. Used on `SpecScreen` and in `RoleMeshModal`.
+  saved value, which `saved_value` reads. Used on `SpecScreen` and in `RoleMeshModal`.
 - `removable_field.py` — `RemovableField(EditableField)` with an `$error`
   `-` `Button.fit` at its right end. It posts the `Button`'s own `Pressed`;
   the screen matches `RemovableField Button` and removes the field. Used for

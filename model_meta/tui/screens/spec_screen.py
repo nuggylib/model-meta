@@ -146,6 +146,7 @@ class SpecScreen(Layout):
                 ),
                 button_classes=["secondary"],
                 id="sync-bones",
+                disabled=True,
             )
             yield SubSectionHeading(
                 heading="Mesh Roles",
@@ -159,9 +160,12 @@ class SpecScreen(Layout):
                 "To add a new mesh role, provide a name for the new role, then click the 'Add Role' button.",
                 classes="gap-below",
             )
-            yield ButtonInput(
+            add_role = ButtonInput(
                 btn_label="Add Role", placeholder="Mesh role name", id="add-role"
             )
+            # Set, not passed: one more ButtonInput argument trips ruff's PLR0913.
+            add_role.disabled = True
+            yield add_role
             yield VerticalGroup(
                 *(
                     self._role_group(role, meshes)
@@ -178,24 +182,23 @@ class SpecScreen(Layout):
     def _role_group(self, role: str, meshes: list[RoleMesh]) -> VerticalGroup:
         return VerticalGroup(
             HorizontalGroup(
-                Static(
-                    f"[b]ROLE: [$secondary]{escape(role)}[/][/]",
-                    classes="fill-width",
-                ),
+                EditableField(
+                    label="Role", value=role, disabled=not self.editing
+                ).add_class("role-name", "fill-width"),
                 Button(
                     "DELETE",
                     variant="error",
-                    compact=True,
                     name=role,
-                    classes="delete-role fit",
+                    classes="delete-role",
+                    disabled=not self.editing,
                 ),
-                classes="gap-below",
             ),
             Button(
                 "Add Mesh",
                 compact=True,
                 name=role,
                 classes="add-meshes gap-below",
+                disabled=not self.editing,
             ),
             self._role_table(role, meshes),
         )
@@ -344,6 +347,8 @@ class SpecScreen(Layout):
         fields = self.query(EditableField)
         for field in fields:
             field.disabled = not editing
+        for control in self.query("#sync-bones, #add-role, .delete-role, .add-meshes"):
+            control.disabled = not editing
         self.query_one("#required-bones", SplitRowOptionList).readonly = not editing
         if editing and fields:
             fields.first().focus()
@@ -380,22 +385,53 @@ class SpecScreen(Layout):
     def _on_edits_changed(self) -> None:
         self.has_edits = any(field.has_edits for field in self.query(EditableField))
 
-    def action_save(self) -> None:
+    async def action_save(self) -> None:
         edited = [field for field in self.query(EditableField) if field.has_edits]
         if invalid := [field.label for field in edited if not field.is_valid]:
             self.notify(f"Fix before saving: {', '.join(invalid)}", severity="error")
             return
-        for field in edited:
-            value = field.value.strip()
-            try:
-                self._writers[field.id](value)
-            except (OSError, ValueError) as error:
-                self.notify(f"Could not save {field.label}: {error}", severity="error")
-                return
-            field.mark_saved(value)
+        try:
+            for field in edited:
+                value = field.value.strip()
+                renames_role = field.has_class("role-name")
+                try:
+                    if renames_role:
+                        self._rename_role(field.saved_value, value)
+                    else:
+                        self._writers[cast(str, field.id)](value)
+                except (OSError, ValueError) as error:
+                    self.notify(
+                        f"Could not save {field.label}: {error}", severity="error"
+                    )
+                    return
+                if renames_role:
+                    await self._replace_role_group(field, value)
+                else:
+                    field.mark_saved(value)
+        finally:
+            # A replaced group's field never posts that its edits are gone.
+            self._on_edits_changed()
         self._refresh_bones()
         self.editing = False
         self.notify("Spec saved.")
+
+    def _rename_role(self, role: str, new_name: str) -> None:
+        """Raises `ValueError` for a bad name, or like `store.update_mesh_role`."""
+        spec = Spec.load(self.path)
+        others = {name: m for name, m in spec.mesh_roles.items() if name != role}
+        if problem := self._role_name_problem(new_name, others):
+            raise ValueError(problem)
+        store.update_mesh_role(self.path, role, new_name, lambda meshes: meshes)
+
+    async def _replace_role_group(self, field: EditableField, role: str) -> None:
+        # Rebuilt, not patched: Textual can't change a mounted table's id.
+        group = cast(VerticalGroup, cast(HorizontalGroup, field.parent).parent)
+        spec = self._load()
+        meshes = spec.mesh_roles.get(role, []) if spec else []
+        await self.query_one("#mesh-roles").mount(
+            self._role_group(role, meshes), before=group
+        )
+        await group.remove()
 
     @on(Button.Pressed, "#sync-bones Button")
     def _on_sync_bones(self) -> None:

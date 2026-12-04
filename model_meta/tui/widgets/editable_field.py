@@ -18,6 +18,10 @@ class EditableField(LabeledInput):
         def control(self) -> "EditableField":
             return self.field
 
+    @property
+    def saved_value(self) -> str:
+        return self._initial
+
     def mark_saved(self, value: str) -> None:
         """Sets the Input to `value` too, so a trimmed save shows what was written."""
         self._initial = value
