@@ -26,10 +26,10 @@ class ButtonInput(HorizontalGroup):
         yield Button(
             self._label,
             variant=self._variant,
-            classes="field-label",
+            classes="field-label gap-below",
             disabled=self._unlock_text is not None,
         )
-        yield Input(placeholder=self._placeholder, classes="fill-width")
+        yield Input(placeholder=self._placeholder, classes="fill-width gap-below")
 
     @on(Input.Changed)
     def _on_changed(self, event: Input.Changed) -> None:

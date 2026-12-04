@@ -179,7 +179,8 @@ class SpecScreen(Layout):
         return VerticalGroup(
             HorizontalGroup(
                 Static(
-                    f"[b]ROLE: [$secondary]{escape(role)}[/][/]", classes="fill-width"
+                    f"[b]ROLE: [$secondary]{escape(role)}[/][/]",
+                    classes="fill-width",
                 ),
                 Button(
                     "+",
@@ -188,7 +189,7 @@ class SpecScreen(Layout):
                     name=role,
                     classes="bare fit",
                 ),
-                classes="mesh-role-heading",
+                classes="mesh-role-heading gap-below",
             ),
             self._role_table(role, meshes),
         )
@@ -222,7 +223,12 @@ class SpecScreen(Layout):
         return None
 
     def _role_table(self, role: str, meshes: list[RoleMesh]) -> DataTable:
-        table = DataTable(cursor_type="row", name=role, id=self._role_table_id(role))
+        table = DataTable(
+            cursor_type="row",
+            name=role,
+            id=self._role_table_id(role),
+            classes="gap-below",
+        )
         table.add_columns("mesh", "vtx_grp", "weight", "material_slots")
         table.add_rows(self._mesh_rows(meshes))
         return table
