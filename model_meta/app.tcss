@@ -1,20 +1,350 @@
 /* Application-level styles for Model Meta. */
 
-/* The shared config vocabulary. The dashboard and the per-section detail
-   screens render the same kinds of line — a heading, a configured value, a
-   muted sub-detail — so these are app-level classes rather than per-screen
-   copies. */
-.section-title {
+.body {
+    margin: 0 1 1 1;
+    padding: 0 1 0 0;
+}
+
+.layout-heading-content {
+    margin: 1 1 0 1;
+    padding: 0 1 0 0;
+    border-bottom: solid $secondary;
+}
+
+.sub-section-heading {
+    margin-top: 1;
+    color: $secondary;
+    border-bottom: solid $secondary;
+}
+
+/* Keeps its top margin as the gap under the Header. */
+.layout-heading-content:empty {
+    border-bottom: none;
+}
+
+.layout-heading-content > * {
+    margin-bottom: 1;
+}
+
+.options-list-container > * {
+    margin-bottom: 1;
+}
+
+.options-list-container > *:last-child {
+    margin-bottom: 0;
+}
+
+SubSectionHeading {
+    margin-bottom: 1;
+}
+
+.options-list-container OptionList {
+    height: 11;  /* 5 options + 4 separators + 2 border */
+}
+
+.max-five-rows {
+    max-height: 11;  /* 5 options + 4 separators + 2 border */
+}
+
+.max-ten-rows {
+    max-height: 21;  /* 10 options + 9 separators + 2 border */
+}
+
+.five-table-rows {
+    height: 6;  /* header + 5 rows */
+}
+
+.section-heading {
+    width: 100%;
+    background: $primary;
+    padding-left: 1;
+    margin-bottom: 1;
+}
+
+.h2 {
     text-style: bold;
-    color: $accent;
+    color: #000000;
 }
 
 .config-value {
     width: 100%;
 }
 
+.duplicate-meshes-notice {
+    margin-top: 1;
+}
+
 .config-detail {
     color: $text-muted;
+}
+
+.description {
+    color: $text-muted;
+    margin-bottom: 1;
+}
+
+/* Takes the rest of a horizontal row, its text against the right end. */
+.align-right {
+    width: 1fr;
+    text-align: right;
+    padding-right: 1;
+}
+
+/* Centers its children, a line apart. `align` would center the children's
+   combined box, not each child, so one full-width child would pull the rest
+   left. Each child spans the width and centers its own content instead. */
+.centered {
+    height: auto;
+}
+
+/* Floats the frame over the dimmed screen below it. */
+ModalScreen {
+    align: center middle;
+}
+
+Modal Input,
+#confirm-no {
+    background: $panel;
+}
+
+#confirm-no:hover {
+    background: $panel-darken-2;
+}
+
+.modal-frame {
+    width: 80%;
+    max-width: 60;
+    padding: 1 2;
+    border: round $accent;
+    background: $surface;
+}
+
+/* Lines the heading up with the title and body; the frame already pads them. */
+.modal-frame > .layout-heading-content {
+    margin: 1 0 0 0;
+    padding: 0;
+}
+
+.modal-body {
+    height: auto;
+    max-height: 70vh;
+}
+
+.centered > * {
+    width: 100%;
+    margin-bottom: 1;
+}
+
+.centered > HorizontalGroup {
+    align-horizontal: center;
+}
+
+.centered > *:last-child {
+    margin-bottom: 0;
+}
+
+.centered > Static {
+    text-align: center;
+}
+
+.field-label {
+    width: auto;
+    margin-right: 1;
+}
+
+/* Takes the rest of a horizontal row, so long text wraps inside it. */
+.fill-width {
+    width: 1fr;
+}
+
+.gap-below {
+    margin-bottom: 1;
+}
+
+/* A contained section set apart from the content around it. */
+.panel {
+    height: auto;
+    background: $panel;
+    padding: 1 2;
+}
+
+.panel > * {
+    margin-bottom: 1;
+}
+
+.panel > *:last-child {
+    margin-bottom: 0;
+}
+
+.text-center {
+    text-align: center;
+}
+
+/* $text-muted's 60%, as opacity so markup colors fade too. */
+.muted {
+    text-opacity: 60%;
+}
+
+.column-heading {
+    text-style: bold;
+    margin-bottom: 1;
+}
+
+.fixes-panel {
+    background: $panel;
+    padding: 1 2 1 2;
+    height: 12;
+}
+
+/* The header row plus 11 checks; the rest scroll beneath it. */
+.armature-checks {
+    max-height: 12;
+}
+
+.section-progress-bar {
+    margin-bottom: 1;
+}
+
+.nested-progress-items {
+    padding-left: 2;
+}
+
+.progress-summary {
+    margin-top: 1;
+}
+
+
+.progress-summary > *,
+.nested-progress-items > * {
+    margin-bottom: 1;
+}
+
+Reports > * {
+    margin-bottom: 1;
+}
+
+Header {
+    background: $primary;
+    color: #000000;
+}
+
+Tabs:focus Tab.-active {
+    background: $accent;
+}
+
+OptionList {
+    border: tall $panel;
+}
+
+OptionList:focus {
+    border: tall $accent;
+}
+
+OptionList:focus > .option-list--option-highlighted {
+    background: $panel 50%;
+    color: $accent
+}
+
+Collapsible {
+    background: $background;
+}
+
+/* Textual's default is 1 0 0 3; a lone padding-right would zero the other sides. */
+Collapsible Contents {
+    padding: 1 1 0 3;
+}
+
+Collapsible Contents > * {
+    margin-bottom: 1;
+}
+
+CollapsibleTitle,
+CollapsibleTitle:hover,
+CollapsibleTitle:focus {
+    background: transparent;
+    color: $accent;
+}
+
+Button.-primary:focus,
+Button.secondary:focus {
+    border: tall #FFFFFF;
+}
+
+/* Textual has no secondary variant; this mirrors its -primary rules. */
+Button.secondary {
+    color: $button-color-foreground;
+    background: $secondary;
+    border-top: tall $secondary-lighten-3;
+    border-bottom: tall $secondary-darken-3;
+
+    &:hover {
+        background: $secondary-darken-2;
+        border-top: tall $secondary;
+    }
+
+    &.-active {
+        background: $secondary;
+        border-bottom: tall $secondary-lighten-3;
+        border-top: tall $secondary-darken-3;
+    }
+}
+
+/* Just its label: pair with `compact=True`, which drops the border. */
+Button.bare {
+    background: transparent;
+}
+
+/* As wide as its label, not Textual's 16-column minimum. */
+Button.fit {
+    min-width: 0;
+}
+
+* {
+    scrollbar-color: #FFFFFF 50%;
+    scrollbar-size-vertical: 1;
+}
+
+HorizontalGroup {
+    width: 100%;
+    height: auto;
+}
+
+/* Equal-width children with a 5-column gap between them. */
+.columns > * {
+    width: 1fr;
+    margin-right: 5;
+}
+
+.columns > *:last-child {
+    margin-right: 0;
+}
+
+/* Textual's Bar defaults to a fixed 32 columns. */
+ProgressBar {
+    width: 100%;
+}
+
+ProgressBar Bar {
+    width: 1fr;
+}
+
+/* The unfilled part is drawn in the background color. */
+ProgressBar Bar > .bar--bar {
+    color: $secondary;
+    background: $secondary 30%;
+}
+
+/* Warnings still count toward 100%, so the bar only turns green without them. */
+ProgressBar.-warned Bar > .bar--complete {
+    color: $secondary;
+}
+
+ProgressBar #percentage {
+    color: $accent;
+}
+
+ProgressBar.-passed #percentage {
+    color: $success;
 }
 
 /* The rail is painted on every row and only its color changes, keeping the text
@@ -46,6 +376,24 @@ FixPanel .fix-step {
     height: auto;
 }
 
+LabeledInput {
+    margin-bottom: 1;
+}
+
+/* The Input's text sits on its second row, below the border. */
+LabeledInput > .field-label {
+    padding-top: 1;
+}
+
+/* After -unsaved, so an invalid unsaved value shows as invalid. */
+EditableField Input.-unsaved {
+    color: $accent;
+}
+
+LabeledInput Input.-invalid {
+    background: $error 30%;
+}
+
 /* Shown in place of the sections when there is no valid config. */
 #setup-prompt {
     width: auto;
@@ -54,29 +402,18 @@ FixPanel .fix-step {
 
 /* -- dashboard ----------------------------------------------------------- */
 
-/* A top-aligned column of config sections (Blender → Models → Godot), not a
+/* A top-aligned column of config sections (Specs → Models → Godot), not a
    single centered line. */
 DashboardScreen #config-panel {
     width: 100%;
     height: auto;
     padding: 1 2;
 }
-
-/* Sections are focusable cards (SectionCard): arrow keys move between them and
-   enter opens one. The left rail is painted on *every* card, not just the
-   focused one, so only its color changes with focus — a border that appeared on
-   focus would shift the row's text sideways as the user moved through. */
-DashboardScreen .section {
-    width: 100%;
-    height: auto;
+DashboardScreen #config-panel > * {
     margin-bottom: 1;
-    border-left: thick $panel;
-    padding-left: 1;
 }
-
-DashboardScreen .section:focus {
-    border-left: thick $accent;
-    background: $boost;
+DashboardScreen #config-panel > :last-child {
+    margin-bottom: 0;
 }
 
 /* -- detail screens ------------------------------------------------------ */
@@ -92,33 +429,28 @@ DashboardScreen .section:focus {
     margin-top: 1;
 }
 
-/* -- model dashboard screen ---------------------------------------------- */
+/* -- model report screen ------------------------------------------------- */
 
-ModelDashboardScreen #model-header {
+ModelReportScreen #model-header {
     height: auto;
     margin-bottom: 1;
 }
 
-ModelDashboardScreen #model-heading {
+ModelReportScreen #model-heading {
     height: auto;
 }
 
-ModelDashboardScreen #model-title {
+ModelReportScreen #model-title {
     width: auto;
-}
-
-ModelDashboardScreen #connection-status {
-    width: auto;
-    margin-left: 1;
 }
 
 /* Root rows are SelectableRows: rail, padding and "▸ " put their text 4 columns
    in, so nested rows start there too. */
-ModelDashboardScreen .model-item-depth-1 {
+ModelReportScreen .model-item-depth-1 {
     padding-left: 7;
 }
 
-ModelDashboardScreen .model-item-depth-2 {
+ModelReportScreen .model-item-depth-2 {
     padding-left: 10;
 }
 
@@ -169,128 +501,4 @@ CheckDetailScreen .fix-item {
 
 CheckDetailScreen .check-warning {
     color: $warning;
-}
-
-/* -- spec detail screen -------------------------------------------------- */
-
-/* One box per spec root field (FieldSummary); the field name sits in the border. */
-SpecDetailScreen #spec-title {
-    margin-bottom: 1;
-}
-
-SpecDetailScreen .field-summary {
-    width: 100%;
-    height: auto;
-    margin-bottom: 1;
-    padding: 0 1;
-    border: round $panel;
-    border-title-color: $accent;
-}
-
-SpecDetailScreen .field-row-child {
-    padding-left: 2;
-}
-
-/* Item lists (e.g. mesh role names) wrap into side-by-side columns. */
-SpecDetailScreen .field-columns {
-    height: auto;
-}
-
-SpecDetailScreen .field-column {
-    width: auto;
-    height: auto;
-    margin-right: 4;
-}
-
-SpecDetailScreen .field-item {
-    width: auto;
-}
-
-SpecDetailScreen .field-empty {
-    color: $text-muted;
-}
-
-/* -- Specs screen -------------------------------------------------------- */
-
-SpecsScreen #specs-summary,
-SpecsScreen #specs-empty {
-    margin-bottom: 1;
-}
-
-/* The spec list scrolls; `height: 1fr` gives it whatever is left between the
-   header, the fix block, and the footer. `can_focus=False` on the container
-   (set in Python) keeps it out of the row focus chain. */
-SpecsScreen #detail-panel {
-    height: 1fr;
-}
-
-/* -- Models screen ------------------------------------------------------- */
-
-ModelsScreen #models-summary {
-    margin-bottom: 1;
-}
-
-ModelsScreen .models-group {
-    width: 100%;
-    height: auto;
-    margin-bottom: 1;
-}
-
-ModelsScreen .models-directory {
-    text-style: bold;
-}
-
-ModelsScreen .models-files {
-    width: 100%;
-    height: auto;
-}
-
-/* The model list scrolls; `height: 1fr` gives it whatever is left between the
-   header, the docked fix block, and the footer. `can_focus=False` on the
-   container (set in Python) keeps it out of the row focus chain. */
-ModelsScreen #detail-panel {
-    height: 1fr;
-}
-
-/* -- armature, mesh-roles, mesh-role and modifiers forms ----------------- */
-
-/* One box per field (FieldList); the border turns accent when it's selected. */
-ArmatureFormScreen .field-list, MeshRolesFormScreen .field-list,
-MeshRoleFormScreen .field-list, ModifiersFormScreen .field-list {
-    padding: 0 1;
-    border: round $panel;
-    border-title-color: $accent;
-}
-
-ArmatureFormScreen .field-list:focus, MeshRolesFormScreen .field-list:focus,
-MeshRoleFormScreen .field-list:focus, ModifiersFormScreen .field-list:focus {
-    border: round $accent;
-}
-
-ArmatureFormScreen .field-list-child, MeshRolesFormScreen .field-list-child,
-MeshRoleFormScreen .field-list-child, ModifiersFormScreen .field-list-child {
-    padding-left: 2;
-}
-
-/* The row cursor (FieldList cursor=True); stronger while the list has focus. */
-ArmatureFormScreen .field-list-highlighted,
-MeshRolesFormScreen .field-list-highlighted,
-MeshRoleFormScreen .field-list-highlighted,
-ModifiersFormScreen .field-list-highlighted {
-    background: $boost;
-}
-
-ArmatureFormScreen .field-list:focus .field-list-highlighted,
-MeshRolesFormScreen .field-list:focus .field-list-highlighted,
-MeshRoleFormScreen .field-list:focus .field-list-highlighted,
-ModifiersFormScreen .field-list:focus .field-list-highlighted {
-    background: $accent 30%;
-}
-
-/* Rows flagged as a problem (FieldList.marked): a rename left them unmatched,
-   or a required field is missing. */
-ArmatureFormScreen .field-list-marked, MeshRolesFormScreen .field-list-marked,
-MeshRoleFormScreen .field-list-marked {
-    background: $error-muted;
-    color: $text-error;
 }

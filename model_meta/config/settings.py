@@ -24,17 +24,10 @@ SCHEMA_VERSION = 2
 
 @dataclass(frozen=True)
 class Settings:
-    """The anchors first-time setup captures, plus the recorded Blender version.
-
-    ``models_directories`` is a **tuple**, not a list: this dataclass is frozen,
-    and a mutable field would undercut that. Order is user-meaningful — it is the
-    order they were added in the wizard, and the order the dashboard lists them.
-    """
-
     blender_executable: str
-    blender_version: str
-    models_directories: tuple[str, ...]
-    godot_projects_root: str
+    blender_version: str = ""
+    models_directories: tuple[str, ...] = ()
+    godot_projects_root: str = ""
 
     @property
     def blender(self) -> BlenderConnection:

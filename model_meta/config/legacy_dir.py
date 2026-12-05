@@ -1,8 +1,4 @@
-"""One-time move of the pre-rename ``blender-buddy`` config dir to ``model-meta``.
-
-Runs at boot from ``app.main()`` — never from ``store.load``, which keeps its
-single sanctioned write. Best-effort: any failure falls back to first-run setup.
-"""
+"""One-time move of the pre-rename ``blender-buddy`` config dir to ``model-meta``."""
 
 import os
 from pathlib import Path
