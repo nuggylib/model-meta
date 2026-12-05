@@ -16,6 +16,12 @@ def validate_name(name: str, existing: Collection[str]) -> str | None:
     return None
 
 
+DEFAULT_WEIGHT = 1.0
+
+# Input.restrict checks every partial value, so "", "." and "1." must pass too.
+WEIGHT_TYPING = r"(0?\.[0-9]*|0|1(\.0*)?)?"
+
+
 def parse_weight(text: str) -> float:
     """The `weight` that `text` names, else `ValueError`. Pass it trimmed."""
     if not text:

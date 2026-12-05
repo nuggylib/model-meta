@@ -47,7 +47,10 @@ disk. **No Textual, no UI.**
   `weight` (the weight every vertex of its `mesh` carries on its `vtx_grp`) —
   plain decimals
   only (no sign, exponent, `nan`/`inf`), 0 to 1 inclusive, else `ValueError`.
-  `0` is a real weight, so a missing one is absent, never defaulted.
+  `DEFAULT_WEIGHT` (`1.0`) is what Add Mesh writes and what the edit modal
+  prefills for an unset weight. `WEIGHT_TYPING` is an `Input.restrict` regex
+  that blocks typing anything outside 0 to 1; it allows partial values like
+  `.` and `1.`, which `parse_weight` still checks.
   `format_weight(value)`: never an exponent, so it round-trips through
   `parse_weight`. `parse_material_slots(text)`: the optional `material_slots`
   (free-form names that become Godot groups for runtime recoloring) —

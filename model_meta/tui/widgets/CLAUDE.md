@@ -104,8 +104,11 @@ in the screen that owns it.
   so labels must be unique. Selecting a row (`enter` or a click) toggles it,
   unless it's `locked` (already saved). A locked row is `on $success-muted`,
   a picked one `on $accent-muted`, and the detail is `$text-muted`.
-  `picked` is the picked labels in list order. Used in `SpecScreen`'s Add
-  meshes `ConfirmModal`.
+  `picked` is the picked labels in list order; the `picked` constructor arg
+  sets the starting picks. Used in `SpecScreen`'s Add meshes `ConfirmModal`.
+  `SinglePickList(PickList)` keeps at most one pick: picking a row unpicks
+  the other, and picking the picked row unpicks it. `pick` is it, or `None`.
+  Used for `RoleMeshModal`'s `vtx_grp`.
 - `app_footer.py` — `AppFooter(Footer)`, the footer `Layout` composes: the
   bindings, then a `BlenderStatusLabel` that `watch`es the app's
   `blender_status`. `Footer` recomposes on every bindings change, so the label

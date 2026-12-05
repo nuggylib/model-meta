@@ -52,7 +52,8 @@ SceneItems = TypeVar("SceneItems", list[SceneArmature], list[SceneMesh])
 class SpecScreen(Layout):
     BINDINGS = [
         Binding("e", "edit", "Edit"),
-        # Not "s": a focused Input takes it as text.
+        # Not "s" or "e": a focused Input takes them as text.
+        Binding("ctrl+e", "stop_editing", "Stop editing"),
         Binding("ctrl+s", "save", "Save"),
         Binding("d", "delete_spec", "Delete spec"),
     ]
@@ -337,6 +338,8 @@ class SpecScreen(Layout):
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool:
         if action == "edit":
             return not self.editing
+        if action == "stop_editing":
+            return self.editing
         if action == "save":
             return self.editing and self.has_edits
         if action == "delete_spec":
@@ -356,13 +359,17 @@ class SpecScreen(Layout):
     def action_edit(self) -> None:
         self.editing = True
 
-    def action_back(self) -> None:
-        if not self.editing:
-            super().action_back()
-        elif self.has_edits:
+    def action_stop_editing(self) -> None:
+        if self.has_edits:
             self._confirm_discard()
         else:
             self.editing = False
+
+    def action_back(self) -> None:
+        if self.editing:
+            self.action_stop_editing()
+        else:
+            super().action_back()
 
     @work(exclusive=True, group="confirm-discard")
     async def _confirm_discard(self) -> None:
@@ -412,7 +419,6 @@ class SpecScreen(Layout):
             # A replaced group's field never posts that its edits are gone.
             self._on_edits_changed()
         self._refresh_bones()
-        self.editing = False
         self.notify("Spec saved.")
 
     def _rename_role(self, role: str, new_name: str) -> None:
@@ -536,7 +542,14 @@ class SpecScreen(Layout):
         def add(entries: list[RoleMesh]) -> list[RoleMesh]:
             # Against the file as just read, so a hand edit can't duplicate one.
             known = {entry.mesh for entry in entries}
-            return [*entries, *(RoleMesh(mesh) for mesh in meshes if mesh not in known)]
+            return [
+                *entries,
+                *(
+                    RoleMesh(mesh, weight=mesh_roles.DEFAULT_WEIGHT)
+                    for mesh in meshes
+                    if mesh not in known
+                ),
+            ]
 
         try:
             store.update_mesh_role(self.path, role, role, add)
@@ -548,6 +561,8 @@ class SpecScreen(Layout):
 
     @on(DataTable.RowSelected)
     def _on_mesh_selected(self, event: DataTable.RowSelected) -> None:
+        if not self.editing:
+            return
         mesh = cast(Text, event.data_table.get_row(event.row_key)[0]).plain
         self._edit_mesh(cast(str, event.data_table.name), mesh)
 
@@ -567,6 +582,7 @@ class SpecScreen(Layout):
         modal = RoleMeshModal(
             entry,
             {e.mesh for e in entries if e.mesh != mesh},
+            spec.armature.bones,
             heading=self._role_heading(role),
         )
         if await self.app.push_screen_wait(modal) and modal.edited is not None:

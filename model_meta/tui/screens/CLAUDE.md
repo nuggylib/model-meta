@@ -116,10 +116,12 @@ in the app (analogous to a route in a web app).
   role's heading row), a `.max-ten-rows` `PickList` of every scene
   mesh, and **Cancel** / **Save**. Meshes already in the role are locked. A
   mesh in other roles stays pickable, with `N other role(s)` on the right.
-  Save appends the picked meshes as bare `RoleMesh(mesh)` entries through
+  Save appends the picked meshes as `RoleMesh(mesh, weight=DEFAULT_WEIGHT)`
+  entries, leaving only `vtx_grp` to set, through
   `store.update_mesh_role`, skipping any the file already lists, and
   refreshes that role's table. **Edit mesh:** each table is a row-cursor
-  `DataTable` whose `name` is its role. Selecting a row runs the
+  `DataTable` whose `name` is its role. Outside edit mode a row can be
+  moved to but selecting it does nothing; in edit mode selecting a row runs the
   `@work(exclusive=True, group="edit-mesh")` worker, which reloads the spec,
   finds the entry by the row's mesh name (gone is an error toast) and
   `push_screen_wait`s a `RoleMeshModal` with the same heading as Add meshes
@@ -148,12 +150,14 @@ in the app (analogous to a route in a web app).
   (**Save**) only while editing with edits. Not `s`, which a focused Input
   takes as text. Save refuses if any edited field is invalid, then writes
   each edited field's trimmed value through its `_writers` entry (keyed by
-  field id), `mark_saved`s it, and leaves edit mode. A `.role-name` field
+  field id), `mark_saved`s it, and stays in edit mode. A `.role-name` field
   instead renames the role its `saved_value` names: the new name gets Add
   Role's checks against the other roles, `store.update_mesh_role` writes it,
   and the role's group is rebuilt in place (a mounted table's id can't
-  change). The first failure is an error toast and stays in edit mode. `escape` outside edit
-  mode leaves the page; in it, with no edits it leaves edit mode, and with
+  change). The first failure is an error toast. `ctrl+e` (**Stop editing**,
+  shown only while editing; not `e`, which a focused Input takes as text)
+  leaves edit mode, as does `escape` while editing; `escape` outside edit mode
+  leaves the page. Leaving with no edits just clears `editing`, and with
   edits a `@work(exclusive=True, group="confirm-discard")` worker
   `push_screen_wait`s `ConfirmModal("Discard unsaved changes?")`: Yes
   `revert`s every field and leaves edit mode, No keeps editing.
@@ -266,8 +270,10 @@ in the app (analogous to a route in a web app).
 - `confirm_modal.py` — `ConfirmModal(question=None, details=(), *,
   heading=(), config=ConfirmModalConfig())`, a `Modal[bool]`.
   `ConfirmModalConfig(modal_title="Confirm", labels=("No",
-  "Yes"), confirm_text=None, yes_variant="default")`. `yes_variant` is the yes
-  button's Textual `variant` (the spec delete passes `"warning"`). No carries
+  "Yes"), confirm_text=None, yes_variant="default", yes_classes=())`.
+  `yes_variant` is the yes button's Textual `variant` (the spec delete passes
+  `"warning"`). `yes_classes` are added to it, for a style Textual has no
+  variant for (`RoleMeshModal` passes `["secondary"]`). No carries
   `.field-label` for the one-column gap before yes. `heading` widgets go in the modal's heading. The
   body is one `.centered` group: the question if given (a `str` renders with
   `markup=False`; pass `Content` to style it), the `details` widgets, a
@@ -298,12 +304,20 @@ in the app (analogous to a route in a web app).
   Input, or to no when there is none. Pressing the
   button calls `run`. When `run` returns `True`, the panel is removed and only
   the base checks gate yes. Writes nothing itself.
-- `role_mesh_modal.py` — `RoleMeshModal(entry, taken, *, heading=())`, a
+- `role_mesh_modal.py` — `RoleMeshModal(entry, taken, bones, *, heading=())`, a
   `ConfirmModal` titled `Edit mesh` with **Cancel** / **Save**, for one
-  `RoleMesh`. Its details are `EditableField`s labeled by JSON key: `#mesh`
-  (not blank, not in `taken`, the role's other mesh names), `#vtx-grp`
-  (blank leaves it unset, else at most `bones.MAX_BYTES`) and `#weight`
-  (blank leaves it unset, else `mesh_roles.parse_weight`). Then a
+  `RoleMesh`. Its details follow JSON key order: a `#mesh` `EditableField`
+  (not blank, not in `taken`, the role's other mesh names), then a `vtx_grp`
+  `SubSectionHeading` over `#vtx-grp`, a `.max-five-rows` `SinglePickList` of
+  `bones` (the spec's `required_bones`, passed by `SpecScreen`). Godot drives
+  a vertex group with the bone of the same name, so the picked bone's name is
+  the `vtx_grp`; nothing picked leaves it unset. A saved `vtx_grp` that isn't
+  a required bone is listed last, picked, with `not a required bone` on the
+  right, so Save keeps it. With no bones and no saved value it's one
+  `readonly` `No required bones` row instead. Then a `#weight` `EditableField`
+  that only accepts typing within 0 to 1 (`mesh_roles.WEIGHT_TYPING`) and
+  prefills `DEFAULT_WEIGHT` when the weight is unset. Blank is invalid, so Save
+  always writes a weight (`mesh_roles.parse_weight`). Then a
   `material_slots` `SubSectionHeading` over `#material-slots`: one
   `RemovableField` per slot, labeled `Slot N`, then an `Add` `ButtonInput`
   (`#add-slot`). Add refuses a blank or repeated name with an error toast,

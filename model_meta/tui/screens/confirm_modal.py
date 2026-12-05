@@ -22,6 +22,7 @@ class ConfirmModalConfig(NamedTuple):
     # Yes stays disabled until the Input matches it exactly.
     confirm_text: str | None = None
     yes_variant: ButtonVariant = "default"
+    yes_classes: Sequence[str] = ()
 
 
 _DEFAULT_CONFIG = ConfirmModalConfig()
@@ -42,7 +43,7 @@ class ConfirmModal(Modal[bool]):
         heading: Sequence[Widget] = (),
         config: ConfirmModalConfig = _DEFAULT_CONFIG,
     ) -> None:
-        modal_title, labels, confirm_text, yes_variant = config
+        modal_title, labels, confirm_text, yes_variant, yes_classes = config
         super().__init__(modal_title)
         self.question = question
         self._details = details
@@ -50,6 +51,7 @@ class ConfirmModal(Modal[bool]):
         self._no_label, self._yes_label = labels
         self._confirm_text = confirm_text
         self._yes_variant = yes_variant
+        self._yes_classes = yes_classes
 
     def compose_heading(self) -> ComposeResult:
         yield from self._heading
@@ -67,12 +69,14 @@ class ConfirmModal(Modal[bool]):
                 )
             with HorizontalGroup(id="confirm-buttons"):
                 yield Button(self._no_label, id="confirm-no", classes="field-label")
-                yield Button(
+                yes = Button(
                     self._yes_label,
                     id="confirm-yes",
                     variant=self._yes_variant,
                     disabled=self._confirm_text is not None,
                 )
+                yes.add_class(*self._yes_classes)
+                yield yes
 
     def on_mount(self) -> None:
         self._sync_yes()

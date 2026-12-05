@@ -8,12 +8,14 @@ from textual.widget import Widget
 from textual.widgets import Button, Input
 
 from model_meta.core.spec import RoleMesh
-from model_meta.specs import bones, mesh_roles
+from model_meta.specs import mesh_roles
 from model_meta.tui.screens.confirm_modal import ConfirmModal, ConfirmModalConfig
 from model_meta.tui.widgets.button_input import ButtonInput
 from model_meta.tui.widgets.editable_field import EditableField
 from model_meta.tui.widgets.labeled_input import LabeledInput
+from model_meta.tui.widgets.pick_list import Pick, SinglePickList
 from model_meta.tui.widgets.removable_field import RemovableField
+from model_meta.tui.widgets.split_row_option_list import ListOption, SplitRowOptionList
 from model_meta.tui.widgets.sub_section_heading import SubSectionHeading
 
 
@@ -22,10 +24,12 @@ class RoleMeshModal(ConfirmModal):
         self,
         entry: RoleMesh,
         taken: Collection[str],
+        bones: Sequence[str],
         *,
         heading: Sequence[Widget] = (),
     ) -> None:
-        """`taken` is the role's other mesh names. `edited` holds the result after Save."""
+        """`taken` is the role's other mesh names, `bones` the armature's required
+        bones. `edited` holds the result after Save."""
         self._entry = entry
         self.edited: RoleMesh | None = None
         super().__init__(
@@ -42,30 +46,38 @@ class RoleMeshModal(ConfirmModal):
                     ],
                     id="mesh",
                 ),
-                EditableField(
-                    "vtx_grp",
-                    entry.vtx_grp or "",
-                    [
-                        Function(
-                            lambda name: (
-                                len(name.strip().encode("utf-8")) <= bones.MAX_BYTES
-                            ),
-                            f"A vertex group name can be at most {bones.MAX_BYTES} bytes.",
-                        )
-                    ],
-                    id="vtx-grp",
+                SubSectionHeading(
+                    heading="vtx_grp",
+                    description=(
+                        "Select the bone this mesh should move with. model-meta will expect that "
+                        " all vertices in the mesh belong to AT LEAST one vertex group with the exact same string"
+                        " as the name of the bone."
+                    ),
+                ),
+                _vtx_grp_list(entry.vtx_grp, bones),
+                SubSectionHeading(
+                    heading="weight",
+                    description=(
+                        "The weight that model-meta will expect ALL vertices in this mesh to have for the specified"
+                        " vertex group."
+                    ),
                 ),
                 EditableField(
                     "weight",
-                    ""
-                    if entry.weight is None
-                    else mesh_roles.format_weight(entry.weight),
+                    mesh_roles.format_weight(
+                        mesh_roles.DEFAULT_WEIGHT
+                        if entry.weight is None
+                        else entry.weight
+                    ),
                     [Function(_is_weight, "Use a decimal from 0 to 1.")],
                     id="weight",
                 ),
                 SubSectionHeading(
                     heading="material_slots",
-                    description="Slot names that become Godot groups for runtime recoloring.",
+                    description=(
+                        "Arbitrary material slots for things like specifying categories of faces"
+                        " for dynamic re-coloring within Godot (ideal for custom color system)."
+                    ),
                 ),
                 VerticalGroup(
                     *(
@@ -78,21 +90,26 @@ class RoleMeshModal(ConfirmModal):
             ],
             heading=heading,
             config=ConfirmModalConfig(
-                modal_title="Edit mesh", labels=("Cancel", "Save")
+                modal_title="Edit mesh",
+                labels=("Cancel", "Save"),
+                yes_classes=["secondary"],
             ),
         )
+
+    def on_mount(self) -> None:
+        self.query_one("#weight Input", Input).restrict = mesh_roles.WEIGHT_TYPING
 
     # Runs before ConfirmModal's own Save handler dismisses: a popped modal's
     # widgets can't be queried.
     @on(Button.Pressed, "#confirm-yes")
     def _keep_edits(self) -> None:
-        vtx_grp = self.query_one("#vtx-grp", EditableField).value.strip()
         weight = self.query_one("#weight", EditableField).value.strip()
+        vtx_grp = self.query("#vtx-grp").only_one()
         self.edited = replace(
             self._entry,
             mesh=self.query_one("#mesh", EditableField).value.strip(),
-            vtx_grp=vtx_grp or None,
-            weight=mesh_roles.parse_weight(weight) if weight else None,
+            vtx_grp=vtx_grp.pick if isinstance(vtx_grp, SinglePickList) else None,
+            weight=mesh_roles.parse_weight(weight),
             material_slots=self._slot_names(),
         )
 
@@ -141,14 +158,29 @@ class RoleMeshModal(ConfirmModal):
 _NOT_BLANK = Function(lambda text: bool(text.strip()), "Enter a name.")
 
 
+def _vtx_grp_list(vtx_grp: str | None, bones: Sequence[str]) -> SplitRowOptionList:
+    picks = [Pick(bone) for bone in bones]
+    # Listed so a Save keeps a hand-written group that isn't a required bone.
+    if vtx_grp is not None and vtx_grp not in bones:
+        picks.append(Pick(vtx_grp, detail="not a required bone"))
+    if not picks:
+        row = ListOption("No required bones", "no-bones", label_style="$secondary")
+        return SplitRowOptionList(
+            [row], readonly=True, id="vtx-grp", classes="fill-width muted"
+        )
+    return SinglePickList(
+        picks,
+        [vtx_grp] if vtx_grp is not None else [],
+        id="vtx-grp",
+        classes="fill-width max-five-rows",
+    )
+
+
 def _slot_label(index: int) -> str:
     return f"Slot {index + 1}"
 
 
 def _is_weight(text: str) -> bool:
-    """Blank is fine: it leaves the weight unset."""
-    if not text.strip():
-        return True
     try:
         mesh_roles.parse_weight(text.strip())
     except ValueError:

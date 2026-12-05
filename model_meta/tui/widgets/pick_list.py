@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import cast
 
@@ -20,13 +20,14 @@ class PickList(SplitRowOptionList):
     def __init__(
         self,
         picks: Sequence[Pick] = (),
+        picked: Collection[str] = (),
         *,
         id: str | None = None,
         classes: str | None = None,
     ):
         """Pass labels that are unique: each is its row's value."""
         self._picks = {pick.label: pick for pick in picks}
-        self._picked: set[str] = set()
+        self._picked = set(picked)
         super().__init__([self._entry(pick) for pick in picks], id=id, classes=classes)
 
     @property
@@ -34,12 +35,29 @@ class PickList(SplitRowOptionList):
         return [label for label in self._picks if label in self._picked]
 
     @on(OptionList.OptionSelected)
-    def _toggle(self, event: OptionList.OptionSelected) -> None:
+    def _on_selected(self, event: OptionList.OptionSelected) -> None:
         pick = self._picks[cast(str, event.option_id)]
-        if pick.locked:
-            return
+        if not pick.locked:
+            self._toggle(pick)
+
+    def _toggle(self, pick: Pick) -> None:
         self._picked ^= {pick.label}
         self.replace_entry(self._entry(pick))
+
+
+class SinglePickList(PickList):
+    """Picking a row unpicks the other; picking it again unpicks it."""
+
+    @property
+    def pick(self) -> str | None:
+        return next(iter(self.picked), None)
+
+    def _toggle(self, pick: Pick) -> None:
+        others = [self._picks[label] for label in self._picked - {pick.label}]
+        super()._toggle(pick)
+        for other in others:
+            self._picked.discard(other.label)
+            self.replace_entry(self._entry(other))
 
     def _entry(self, pick: Pick) -> ListOption:
         if pick.locked:
