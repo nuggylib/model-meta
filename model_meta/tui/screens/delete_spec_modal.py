@@ -45,7 +45,7 @@ class DeleteSpecModal(OverrideConfirmModal):
                 ),
             ),
             find_override=partial(self._find_links, results_dir, models_dir, name),
-            config=ConfirmModalConfig(confirm_text=name, yes_variant="warning"),
+            config=ConfirmModalConfig(confirm_text=name),
         )
 
     def _find_links(

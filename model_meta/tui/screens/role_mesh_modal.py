@@ -90,9 +90,7 @@ class RoleMeshModal(ConfirmModal):
             ],
             heading=heading,
             config=ConfirmModalConfig(
-                modal_title="Edit mesh",
-                labels=("Cancel", "Save"),
-                yes_classes=["secondary"],
+                modal_title="Edit mesh", labels=("Cancel", "Save")
             ),
         )
 

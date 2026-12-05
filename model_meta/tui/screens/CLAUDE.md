@@ -103,7 +103,7 @@ in the app (analogous to a route in a web app).
   button, then a `#mesh-role-<kebab name>` `DataTable` of the role's meshes.
   Both buttons' `name` is the role, and both are enabled only in edit mode. **Delete role:** `DELETE` runs the
   `@work(exclusive=True, group="delete-role")` worker, which
-  `push_screen_wait`s a `ConfirmModal` titled `Delete Role` (`warning` yes).
+  `push_screen_wait`s a `ConfirmModal` titled `Delete Role`.
   Yes calls `store.delete_mesh_role` (an error is an error toast) and removes
   the role's group. The table's columns are (`mesh`, `vtx_grp`, `weight`,
   `material_slots`), built in `compose_body`. `.five-table-rows` holds it at
@@ -270,10 +270,8 @@ in the app (analogous to a route in a web app).
 - `confirm_modal.py` — `ConfirmModal(question=None, details=(), *,
   heading=(), config=ConfirmModalConfig())`, a `Modal[bool]`.
   `ConfirmModalConfig(modal_title="Confirm", labels=("No",
-  "Yes"), confirm_text=None, yes_variant="default", yes_classes=())`.
-  `yes_variant` is the yes button's Textual `variant` (the spec delete passes
-  `"warning"`). `yes_classes` are added to it, for a style Textual has no
-  variant for (`RoleMeshModal` passes `["secondary"]`). No carries
+  "Yes"), confirm_text=None)`. Every modal's yes is a `.secondary` button
+  and its no is `$panel` (`#confirm-no` in `app.tcss`). No carries
   `.field-label` for the one-column gap before yes. `heading` widgets go in the modal's heading. The
   body is one `.centered` group: the question if given (a `str` renders with
   `markup=False`; pass `Content` to style it), the `details` widgets, a

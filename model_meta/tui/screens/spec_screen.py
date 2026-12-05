@@ -475,9 +475,7 @@ class SpecScreen(Layout):
         confirmed = await self.app.push_screen_wait(
             ConfirmModal(
                 f"Delete role {role}?",
-                config=ConfirmModalConfig(
-                    modal_title="Delete Role", yes_variant="warning"
-                ),
+                config=ConfirmModalConfig(modal_title="Delete Role"),
             )
         )
         if not confirmed:
