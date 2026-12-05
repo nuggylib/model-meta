@@ -44,21 +44,6 @@ class PickList(SplitRowOptionList):
         self._picked ^= {pick.label}
         self.replace_entry(self._entry(pick))
 
-
-class SinglePickList(PickList):
-    """Picking a row unpicks the other; picking it again unpicks it."""
-
-    @property
-    def pick(self) -> str | None:
-        return next(iter(self.picked), None)
-
-    def _toggle(self, pick: Pick) -> None:
-        others = [self._picks[label] for label in self._picked - {pick.label}]
-        super()._toggle(pick)
-        for other in others:
-            self._picked.discard(other.label)
-            self.replace_entry(self._entry(other))
-
     def _entry(self, pick: Pick) -> ListOption:
         if pick.locked:
             row_style = "on $success-muted"
@@ -73,3 +58,18 @@ class SinglePickList(PickList):
             detail_style="$text-muted",
             row_style=row_style,
         )
+
+
+class SinglePickList(PickList):
+    """Picking a row unpicks the other; picking it again unpicks it."""
+
+    @property
+    def pick(self) -> str | None:
+        return next(iter(self.picked), None)
+
+    def _toggle(self, pick: Pick) -> None:
+        others = [self._picks[label] for label in self._picked - {pick.label}]
+        super()._toggle(pick)
+        for other in others:
+            self._picked.discard(other.label)
+            self.replace_entry(self._entry(other))
