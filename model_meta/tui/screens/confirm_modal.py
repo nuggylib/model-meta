@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import NamedTuple
+from typing import ClassVar, NamedTuple
 
 from textual import on
 from textual.app import ComposeResult
@@ -10,6 +10,7 @@ from textual.containers import HorizontalGroup, VerticalGroup
 from textual.content import Content
 from textual.widget import Widget
 from textual.widgets import Button, Input, Static
+from textual.widgets.button import ButtonVariant
 
 from model_meta.tui.bindings import MOVE
 from model_meta.tui.templates.modal import Modal
@@ -26,6 +27,9 @@ _DEFAULT_CONFIG = ConfirmModalConfig()
 
 
 class ConfirmModal(Modal[bool]):
+    YES_VARIANT: ClassVar[ButtonVariant] = "default"
+    YES_CLASSES: ClassVar[str] = "secondary"
+
     BINDINGS = [
         *MOVE,
         Binding("left", "app.focus_previous", show=False),
@@ -67,7 +71,8 @@ class ConfirmModal(Modal[bool]):
                 yield Button(
                     self._yes_label,
                     id="confirm-yes",
-                    classes="secondary",
+                    variant=self.YES_VARIANT,
+                    classes=self.YES_CLASSES,
                     disabled=self._confirm_text is not None,
                 )
 

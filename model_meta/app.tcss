@@ -130,6 +130,11 @@ Modal Input,
     max-height: 70vh;
 }
 
+/* Textual's default is 100% height, which would stretch the modal. */
+Modal LoadingIndicator {
+    height: 1;
+}
+
 .centered > * {
     width: 100%;
     margin-bottom: 1;

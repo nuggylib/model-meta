@@ -311,8 +311,10 @@ in the app (analogous to a route in a web app).
 - `confirm_modal.py` — `ConfirmModal(question=None, details=(), *,
   heading=(), config=ConfirmModalConfig())`, a `Modal[bool]`.
   `ConfirmModalConfig(modal_title="Confirm", labels=("No",
-  "Yes"), confirm_text=None)`. Every modal's yes is a `.secondary` button
-  and its no is `$panel` (`#confirm-no` in `app.tcss`). No carries
+  "Yes"), confirm_text=None)`. Yes is built from the `YES_VARIANT`
+  (`"default"`) and `YES_CLASSES` (`"secondary"`) class attributes, which a
+  subclass overrides to restyle it at compose time. No is `$panel`
+  (`#confirm-no` in `app.tcss`). No carries
   `.field-label` for the one-column gap before yes. `heading` widgets go in the modal's heading. The
   body is one `.centered` group: the question if given (a `str` renders with
   `markup=False`; pass `Content` to style it), the `details` widgets, a
@@ -329,20 +331,20 @@ in the app (analogous to a route in a web app).
   `False`. Writes nothing.
 - `override_confirm_modal.py` — `OverrideConfirmModal(question=None,
   details=(), *, find_override, config)`, a `ConfirmModal` whose yes is also
-  blocked by an `Override(note, label, phrase, run)`. On mount, yes shows
-  Textual's `loading` indicator while a worker runs `find_override` in a
-  thread. `None` unblocks yes. An `OSError` is an error notice and keeps yes
-  blocked, since no one can tell whether anything links. An `Override` mounts
-  a `#override` `.panel` right under the question: the `note`
-  (`.text-center`), then a `ButtonInput` whose button is `label` and whose
-  Input shows and unlocks on `phrase`. While the scan runs or an override is
-  pending, `#confirm-input` is disabled. A pending override also changes the
-  Input's placeholder to `Clear model links to unlock...`, adds `.muted` to
-  every `details` widget, and disables no as well as yes (`_sync_lock`), so
-  `escape` is the only way out until it's cleared. Focus moves to the phrase
-  Input, or to no when there is none. Pressing the
-  button calls `run`. When `run` returns `True`, the panel is removed and only
-  the base checks gate yes. Writes nothing itself.
+  blocked by an `Override(note, label, phrase, run)`. `compose_body` wraps
+  the base body in a `#confirm-prompt` group, hidden at compose time, under
+  an `#override-scan` `LoadingIndicator`. While a worker runs `find_override`
+  in a thread, only the indicator shows and nothing is focused. `None`
+  shows the prompt with yes unblocked. An `OSError` is an error notice and
+  shows the prompt with yes and `#confirm-input` blocked, since no one can
+  tell whether anything links. An `Override` keeps the prompt hidden and
+  mounts a `#override` `.panel` in `.modal-body` instead: the `note`
+  (`.text-center`), then a `ButtonInput` whose `error`-variant button is
+  `label` and whose Input shows and unlocks on `phrase`, so `escape` is the
+  only way out until it's cleared (`_sync_lock`). Focus moves to the phrase
+  Input. Pressing the button calls `run`. When `run` returns `True`, the
+  panel is removed, the prompt shows, and only the base checks gate yes.
+  Writes nothing itself.
 - `role_mesh_modal.py` — `RoleMeshModal(entry, taken, bones, *, heading=())`, a
   `ConfirmModal` titled `Edit mesh` with **Cancel** / **Save**, for one
   `RoleMesh`. Its details follow JSON key order: a `#mesh` `EditableField`
@@ -369,7 +371,8 @@ in the app (analogous to a route in a web app).
   nothing.
 - `delete_spec_modal.py` — `DeleteSpecModal(spec, results_dir, models_dir)`
   (`results_dir` is the namespace's results folder, not `app.results_dir`),
-  an `OverrideConfirmModal` whose `confirm_text` is the spec's stem, and
+  an `OverrideConfirmModal` whose `confirm_text` is the spec's stem, whose
+  yes is an `error`-variant button (`YES_VARIANT`, no `YES_CLASSES`), and
   whose question `Delete spec <stem>?` is bold `$warning` with the stem in
   `$primary`. Its `find_override` only looks inside `models_dir` (the spec's
   namespace): `discovery.find_blend_files` there, then `results.linked_specs`

@@ -30,6 +30,9 @@ def clear_links(app: App, results_paths: Sequence[Path]) -> bool:
 
 
 class DeleteSpecModal(OverrideConfirmModal):
+    YES_VARIANT = "error"
+    YES_CLASSES = ""
+
     def __init__(self, spec: Path, results_dir: Path, models_dir: Path) -> None:
         """`models_dir` is the spec's namespace: only its models can block the delete."""
         name = spec.stem
