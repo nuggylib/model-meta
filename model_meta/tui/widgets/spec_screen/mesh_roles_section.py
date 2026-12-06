@@ -132,10 +132,15 @@ class MeshRolesSection(SceneSection):
         # Rebuilt, not patched: Textual can't change a mounted table's id.
         spec = self._load()
         meshes = spec.mesh_roles.get(role, []) if spec else []
-        await self.query_one("#mesh-roles").mount(
-            RoleGroup(role, meshes, editing=self.editing), before=group
-        )
+        container = self.query_one("#mesh-roles")
+        index = container.children.index(group)
+        # Removed first: a rename that only changes case or punctuation keeps the id.
         await group.remove()
+        replacement = RoleGroup(role, meshes, editing=self.editing)
+        if index < len(container.children):
+            await container.mount(replacement, before=index)
+        else:
+            await container.mount(replacement)
 
     def _find_role_group(self, role: str) -> RoleGroup | None:
         return next(
