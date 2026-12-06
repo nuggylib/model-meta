@@ -93,9 +93,12 @@ in the app (analogous to a route in a web app).
   and sync. `.max-five-rows` caps it at five rows, and more rows scroll. It is
   `readonly` outside edit mode. Selecting a bone does nothing yet. Each root category (Armature
   Configuration, Mesh Roles, Materials, Modifiers) starts with a
-  `SectionDescription`. **Mesh Roles:** after Sync Bones, an
-  `#add-role` `ButtonInput` (enabled only in edit mode), then `#mesh-roles` with one `_role_group` per
-  role in file order. **Add Role** trims the name and checks
+  `SectionDescription`, and the sections sit one line apart (see
+  `../widgets/spec_screen/CLAUDE.md`). **Mesh Roles:** a `MeshRolesSection`, bound to
+  `editing`, `bridge_connected`, `open_file` and `scene_meshes`. It holds an
+  `#add-role` `ButtonInput` (enabled only in edit mode), then a `.gap-between`
+  `#mesh-roles` with one `RoleGroup` per role in file order, a line apart.
+  **Add Role** trims the name and checks
   `mesh_roles.validate_name` against a fresh load, then refuses a name whose
   `naming.kebab` matches an existing role's (their tables would share an
   id). A problem is an error toast and keeps the text. Otherwise it writes
@@ -104,12 +107,13 @@ in the app (analogous to a route in a web app).
   holding the name, enabled only in edit mode, then an `error`-variant
   `.delete-role` `DELETE` button on the right), an `.add-meshes` `Add Mesh`
   button, then a `#mesh-role-<kebab name>` `DataTable` of the role's meshes.
-  Both buttons' `name` is the role, and both are enabled only in edit mode. **Delete role:** `DELETE` runs the
+  Both buttons are enabled only in edit mode. A handler finds its role
+  through the button's or table's `RoleGroup` ancestor. **Delete role:** `DELETE` runs the
   `@work(exclusive=True, group="delete-role")` worker, which
   `push_screen_wait`s a `ConfirmModal` titled `Delete Role`.
   Yes calls `store.delete_mesh_role` (an error is an error toast) and removes
   the role's group. The table's columns are (`mesh`, `vtx_grp`, `weight`,
-  `material_slots`), built in `compose_body`. `.five-table-rows` holds it at
+  `material_slots`). `.five-table-rows` holds it at
   five rows tall, even when empty, and more rows scroll. An unset `vtx_grp` or `weight`
   shows `<not set>` in `$accent`. **Add meshes:** `Add Mesh` runs the
   `@work(exclusive=True, group="add-meshes")` worker. With the bridge down or
@@ -123,7 +127,7 @@ in the app (analogous to a route in a web app).
   entries, leaving only `vtx_grp` to set, through
   `store.update_mesh_role`, skipping any the file already lists, and
   refreshes that role's table. **Edit mesh:** each table is a row-cursor
-  `DataTable` whose `name` is its role. Outside edit mode a row can be
+  `DataTable`. Outside edit mode a row can be
   moved to but selecting it does nothing; in edit mode selecting a row runs the
   `@work(exclusive=True, group="edit-mesh")` worker, which reloads the spec,
   finds the entry by the row's mesh name (gone is an error toast) and
@@ -131,9 +135,7 @@ in the app (analogous to a route in a web app).
   (`_role_heading`). On Save, it swaps the modal's `edited` entry in for the
   one with the original name, through `store.update_mesh_role`. A mesh gone
   from the file, or a rename onto another mesh in the role, is a
-  `ValueError` and an error toast. Then it refreshes that table. The Mesh
-  Roles workers use the screen's `_from_scene`, `_scene_heading` and
-  `_open_file_name`, which duplicate `SceneSection`'s.
+  `ValueError` and an error toast. Then it refreshes that table.
   **Sync Bones** (`ArmatureSection`): under the list, a
   `#sync-bones` `DescribedButton` (a `secondary` button, enabled only in
   edit mode) runs the
@@ -198,21 +200,20 @@ in the app (analogous to a route in a web app).
   every field and focuses the first. Each field's `EditsChanged` recomputes
   `has_edits` (any field or modifier list has edits), and `check_action` shows `ctrl+s`
   (**Save**) only while editing with edits. Not `s`, which a focused Input
-  takes as text. Save refuses if any edited field is invalid, then stays in
-  edit mode. Each edited `.role-name` field renames the role its
-  `saved_value` names: the new name gets Add Role's checks against the other
-  roles, `store.update_mesh_role` writes it, and the role's group is rebuilt
-  in place (a mounted table's id can't change). Then each `SpecSection`
-  saves in page order: `ArmatureSection` writes a trimmed `#armature-name`
-  through `store.update_armature` and `mark_saved`s it. The first failure is
-  an error toast and stops the save. `ctrl+e` (**Stop editing**,
+  takes as text. Save refuses if any edited field is invalid, then each
+  `SpecSection` saves in page order, and the page stays in edit mode.
+  `ArmatureSection` writes a trimmed `#armature-name` through
+  `store.update_armature` and `mark_saved`s it. `MeshRolesSection` renames
+  the role of each edited `.role-name` field: the new name gets Add Role's
+  checks against the other roles, `store.update_mesh_role` writes it, and
+  the `RoleGroup` is rebuilt in place (a mounted table's id can't change).
+  The first failure is an error toast and stops the save. `ctrl+e` (**Stop editing**,
   shown only while editing; not `e`, which a focused Input takes as text)
   leaves edit mode, as does `escape` while editing; `escape` outside edit mode
   leaves the page. Leaving with no edits just clears `editing`, and with
   edits a `@work(exclusive=True, group="confirm-discard")` worker
   `push_screen_wait`s `ConfirmModal("Discard unsaved changes?")`: Yes
-  `revert`s every field and `SpecSection` and leaves edit mode, No keeps
-  editing.
+  `revert`s every `SpecSection` and leaves edit mode, No keeps editing.
   **`d` (Delete spec):** shown only outside edit mode. A
   `@work(exclusive=True, group="delete-spec")` worker runs
   `confirm_delete_spec` with `models_dir` and its namespace's results

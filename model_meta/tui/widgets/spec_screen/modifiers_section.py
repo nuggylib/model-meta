@@ -103,7 +103,7 @@ class ModifiersSection(SpecSection):
                 self._selections(picker.picked, picker.saved),
                 id=f"modifiers-{key}-panel",
             ),
-            classes="columns gap-below",
+            classes="columns",
         )
 
     @staticmethod

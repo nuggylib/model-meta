@@ -166,6 +166,15 @@ Modal LoadingIndicator {
     margin-bottom: 1;
 }
 
+/* Children a line apart, with no gap after the last. */
+.gap-between > * {
+    margin-bottom: 1;
+}
+
+.gap-between > *:last-child {
+    margin-bottom: 0;
+}
+
 /* A contained section set apart from the content around it. */
 .panel {
     height: auto;

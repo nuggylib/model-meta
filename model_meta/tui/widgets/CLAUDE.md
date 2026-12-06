@@ -106,7 +106,7 @@ in the screen that owns it.
   a picked one `on $accent-muted`, and the detail is `$text-muted`.
   `picked` is the picked labels in list order; the `picked` constructor arg
   sets the starting picks, and `readonly` passes through. Used in
-  `SpecScreen`'s Add meshes `ConfirmModal`.
+  `MeshRolesSection`'s Add meshes `ConfirmModal`.
   `SinglePickList(PickList)` keeps at most one pick: picking a row unpicks
   the other, and picking the picked row unpicks it. `pick` is it, or `None`.
   Used for `RoleMeshModal`'s `vtx_grp`.

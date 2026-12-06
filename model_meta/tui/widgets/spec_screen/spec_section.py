@@ -14,7 +14,8 @@ class SpecSection(VerticalGroup):
     editing: reactive[bool] = reactive(False, init=False)
 
     def __init__(self, path: Path):
-        super().__init__()
+        # The section's gap; its own last child must end with no margin.
+        super().__init__(classes="gap-below")
         self.path = path
 
     async def save(self) -> bool:
