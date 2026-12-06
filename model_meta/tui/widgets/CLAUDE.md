@@ -120,7 +120,7 @@ in the screen that owns it.
   place, keeping the highlight, when the labels are unchanged) and keeps
   every pick, so a row that leaves and returns is still picked.
   `mark_saved(saved)` resets both to `saved`, and `revert()` resets the picks.
-  It never writes. Used for `SpecScreen`'s modifier lists.
+  It never writes. Used for `ModifiersSection`'s lists.
 - `app_footer.py` — `AppFooter(Footer)`, the footer `Layout` composes: the
   bindings, then a `BlenderStatusLabel` that `watch`es the app's
   `blender_status`. `Footer` recomposes on every bindings change, so the label
@@ -137,12 +137,15 @@ in the screen that owns it.
   Blender is running). No styling of its own: colors are theme variables in
   markup, and the `.align-right` primitive puts it against the command
   palette key (a second `dock: right` would overlap that key).
+- `spec_screen/` — `SpecScreen`'s root sections (`SpecSection` and its
+  subclasses). See its `CLAUDE.md`.
 
 ## Conventions
 - **A widget never navigates.** It names where it leads (`target`) and posts a
   message; the hub screen handling that message owns `push_screen`. This is what
   keeps a card reusable by any future hub screen and keeps the pushes in one
-  place.
+  place. A value-returning modal isn't navigation: a widget may
+  `push_screen_wait` one from its own `@work` worker (`spec_screen/`).
 - Messages are nested classes on the widget, so Textual derives the handler name
   from the qualname (`SectionCard.Opened` → `on_section_card_opened`).
 - Styling lives in `app.tcss` keyed off the classes the screen assigns, not in

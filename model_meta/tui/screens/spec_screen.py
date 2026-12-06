@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Callable, Collection, Sequence
+from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar, cast
@@ -8,7 +8,7 @@ from rich.markup import escape
 from rich.text import Text
 from textual import on, work
 from textual.binding import Binding
-from textual.containers import HorizontalGroup, VerticalGroup, VerticalScroll
+from textual.containers import HorizontalGroup, VerticalGroup
 from textual.content import Content
 from textual.css.query import NoMatches
 from textual.reactive import reactive
@@ -25,14 +25,12 @@ from model_meta.core.blender_bridge import (
     subscribe_armatures,
     subscribe_meshes,
 )
-from model_meta.core.spec import MeshRolesSpec, ModifiersSpec, RoleMesh, Spec
+from model_meta.core.spec import MeshRolesSpec, RoleMesh, Spec
 from model_meta.specs import (
     bones,
     mesh_roles,
-    modifiers,
     naming,
     parenting,
-    schema,
     store,
 )
 from model_meta.tui.screens.confirm_modal import ConfirmModal, ConfirmModalConfig
@@ -49,6 +47,8 @@ from model_meta.tui.widgets.labeled_field import LabeledField
 from model_meta.tui.widgets.pick_list import Pick, PickList
 from model_meta.tui.widgets.saved_pick_list import SavedPickList
 from model_meta.tui.widgets.section_description import SectionDescription
+from model_meta.tui.widgets.spec_screen.modifiers_section import ModifiersSection
+from model_meta.tui.widgets.spec_screen.spec_section import SpecSection
 from model_meta.tui.widgets.split_row_option_list import ListOption, SplitRowOptionList
 from model_meta.tui.widgets.sub_section_heading import SubSectionHeading
 
@@ -57,16 +57,6 @@ if TYPE_CHECKING:
 
 SceneData = TypeVar("SceneData", Armatures, MeshReport)
 SceneItems = TypeVar("SceneItems", list[SceneArmature], list[SceneMesh])
-
-_MODIFIER_HEADINGS = {
-    "skinned_meshes": (
-        "required.skinned_meshes",
-        "Modifiers every role mesh must have. Only allowed modifiers can be required.",
-    ),
-    "allowed": ("allowed", "Modifiers a role mesh may have."),
-    "warn": ("warn", "Modifiers that give a role mesh a warning."),
-    "fail": ("fail", "Modifiers that fail a role mesh."),
-}
 
 
 class SpecScreen(Layout):
@@ -90,8 +80,6 @@ class SpecScreen(Layout):
         # None until the bridge reports them, and while Blender is busy.
         self._scene_armatures: list[SceneArmature] | None = None
         self._scene_meshes: list[SceneMesh] | None = None
-        # Every modifier list's rows, in order. Set in compose_body.
-        self._modifier_order: list[str] = []
         self.description = (
             f"This is the spec defintion for [b $primary]{path.stem}[/]. Specs define the expected attributes"
             " for all linked models. While it is possible to create a spec from scratch, it's better to have a"
@@ -171,8 +159,8 @@ class SpecScreen(Layout):
                 id="sync-bones",
                 disabled=True,
             )
-            yield SubSectionHeading(
-                heading="Mesh Roles",
+            yield SectionDescription(
+                label="Mesh Roles",
                 description=(
                     "The expected meshes in your model, grouped by their logical 'role'; for example, a vehicle"
                     " with 4 repeating wheel meshes should place them all within a 'wheel' role. 'roles' are "
@@ -197,118 +185,20 @@ class SpecScreen(Layout):
                 id="mesh-roles",
             )
             yield SectionDescription(
-                label="Modifiers",
+                label="Materials",
                 description=(
-                    "The modifier configuration for the spec. You don't have as much liberty with modifier choices"
-                    f" given the limitations from Godot; most of them are not supported in Godot. {MODEL_META} keeps your"
-                    " base configuration to settings that are compatible with Godot. You are able to alter these settings,"
-                    " but do so at your own risk. [$warning]It's up to you to ensure your model is compatible with atypical"
-                    " selections.[/]"
+                    "Add material definitions, such as 'steel', 'rust', 'gold', 'wood', etc., and"
+                    f" specify which meshes {MODEL_META} should expect to use them."
                 ),
             )
-            yield DescribedButton(
-                label="Reset to Defaults",
-                description=(
-                    "Use this button to [$warning]override[/] this spec's Modifiers settings with"
-                    f" the {MODEL_META} defaults. A confirmation shows every change first."
-                ),
-                button_classes=["secondary"],
-                id="reset-modifiers",
-                disabled=True,
-            )
-            saved = {
-                key: modifiers.get(spec.modifiers, key) if spec else []
-                for key in modifiers.LISTS
-            }
-            self._modifier_order = (
-                modifiers.choices(spec.modifiers) if spec else list(schema.MODIFIERS)
-            )
-            for key in modifiers.LISTS:
-                heading, description = _MODIFIER_HEADINGS[key]
-                yield SubSectionHeading(heading=heading, description=description)
-                yield self._modifier_group(key, saved)
+            yield ModifiersSection(
+                self.path, spec.modifiers if spec else None
+            ).data_bind(editing=SpecScreen.editing)
 
     def on_mount(self) -> None:
         self._follow_scene()
         # init=False: the _follow_scene above already covers the status at mount.
         self.watch(self.app, "blender_status", self._on_blender_status, init=False)
-
-    def _modifier_group(self, key: str, picks: modifiers.Picks) -> HorizontalGroup:
-        picker = SavedPickList(
-            self._modifier_picks(key, picks),
-            list(picks[key]),
-            readonly=not self.editing,
-            id=f"modifiers-{key}",
-            classes="max-five-rows",
-        )
-        return HorizontalGroup(
-            picker,
-            self._selections_panel(
-                self._selections(picker.picked, picker.saved),
-                id=f"modifiers-{key}-panel",
-            ),
-            classes="columns gap-below",
-        )
-
-    @staticmethod
-    def _selections_panel(content: Content, id: str | None = None) -> VerticalScroll:
-        return VerticalScroll(Static(content, id=id), classes="panel max-five-rows")
-
-    def _modifier_picks(self, key: str, picks: modifiers.Picks) -> list[Pick]:
-        if key == "skinned_meshes":
-            return [
-                Pick(name) for name in self._modifier_order if name in picks["allowed"]
-            ]
-        locked = modifiers.locked(picks, key)
-        return [
-            Pick(name, locked=name in locked, detail=self._level_detail(picks, name))
-            for name in self._modifier_order
-        ]
-
-    @staticmethod
-    def _level_detail(picks: modifiers.Picks, name: str) -> str | None:
-        level = modifiers.level_of(picks, name)
-        return None if level is None else f"level: {level}"
-
-    @staticmethod
-    def _selections(picked: Sequence[str], saved: Collection[str]) -> Content:
-        groups = (
-            ("Saved:", "$success", [n for n in picked if n in saved]),
-            ("Unsaved:", "$warning", [n for n in picked if n not in saved]),
-            ("Unsaved Removals:", "$error", [n for n in saved if n not in picked]),
-        )
-        lines = [
-            line
-            for heading, style, names in groups
-            if names
-            for line in (
-                Content.styled(heading, f"bold {style}"),
-                *(Content(f"- {name}") for name in names),
-            )
-        ]
-        if not lines:
-            return Content.styled("No modifiers", "$text-muted")
-        return Content("\n").join(lines)
-
-    def _modifier_pickers(self) -> dict[str, SavedPickList]:
-        return {
-            key: self.query_one(f"#modifiers-{key}", SavedPickList)
-            for key in modifiers.LISTS
-        }
-
-    def _refresh_modifiers(self) -> None:
-        pickers = self._modifier_pickers()
-        picks = {key: picker.picked for key, picker in pickers.items()}
-        for key, picker in pickers.items():
-            picker.set_picks(self._modifier_picks(key, picks))
-            self.query_one(f"#modifiers-{key}-panel", Static).update(
-                self._selections(picker.picked, picker.saved)
-            )
-
-    @on(SavedPickList.Changed)
-    def _on_modifier_picked(self) -> None:
-        self._refresh_modifiers()
-        self._on_edits_changed()
 
     def _role_group(self, role: str, meshes: list[RoleMesh]) -> VerticalGroup:
         return VerticalGroup(
@@ -480,13 +370,9 @@ class SpecScreen(Layout):
         fields = self.query(EditableField)
         for field in fields:
             field.disabled = not editing
-        for control in self.query(
-            "#sync-bones, #add-role, #reset-modifiers, .delete-role, .add-meshes"
-        ):
+        for control in self.query("#sync-bones, #add-role, .delete-role, .add-meshes"):
             control.disabled = not editing
         self.query_one("#required-bones", SplitRowOptionList).readonly = not editing
-        for picker in self.query(SavedPickList):
-            picker.readonly = not editing
         if editing and fields:
             fields.first().focus()
 
@@ -510,9 +396,8 @@ class SpecScreen(Layout):
         if await self.app.push_screen_wait(ConfirmModal("Discard unsaved changes?")):
             for field in self.query(EditableField):
                 field.revert()
-            for picker in self.query(SavedPickList):
-                picker.revert()
-            self._refresh_modifiers()
+            for section in self.query(SpecSection):
+                section.revert()
             self._on_edits_changed()
             self.editing = False
 
@@ -527,6 +412,8 @@ class SpecScreen(Layout):
             self.app.pop_screen()
 
     @on(EditableField.EditsChanged)
+    @on(SavedPickList.Changed)
+    @on(SpecSection.EditsChanged)
     def _on_edits_changed(self) -> None:
         self.has_edits = any(
             field.has_edits for field in self.query(EditableField)
@@ -558,110 +445,11 @@ class SpecScreen(Layout):
         finally:
             # A replaced group's field never posts that its edits are gone.
             self._on_edits_changed()
-        if not self._save_modifiers():
-            return
+        for section in self.query(SpecSection):
+            if not await section.save():
+                return
         self._refresh_bones()
         self.notify("Spec saved.")
-
-    def _save_modifiers(self) -> bool:
-        """`False` after an error notice."""
-        pickers = self._modifier_pickers()
-        if not any(picker.has_edits for picker in pickers.values()):
-            return True
-        return self._write_modifiers(
-            {key: picker.picked for key, picker in pickers.items()}
-        )
-
-    def _write_modifiers(self, picks: modifiers.Picks) -> bool:
-        """Every list ends up showing the file as written, unsaved picks dropped.
-        `False` after an error notice."""
-        try:
-            store.update_modifiers(self.path, lambda mods: modifiers.apply(mods, picks))
-        except (OSError, ValueError) as error:
-            self.notify(f"Could not save Modifiers: {error}", severity="error")
-            return False
-        spec = self._load()
-        if spec is None:
-            return False
-        # A hand edit may have added a name the rows don't list yet.
-        self._modifier_order = list(
-            dict.fromkeys([*self._modifier_order, *modifiers.choices(spec.modifiers)])
-        )
-        for key, picker in self._modifier_pickers().items():
-            picker.mark_saved(modifiers.get(spec.modifiers, key))
-        self._refresh_modifiers()
-        self._on_edits_changed()
-        return True
-
-    @staticmethod
-    def _differs_from_defaults(
-        saved: ModifiersSpec, defaults: ModifiersSpec, key: str
-    ) -> bool:
-        return set(modifiers.get(saved, key)) != set(modifiers.get(defaults, key))
-
-    @classmethod
-    def _reset_selections(
-        cls, saved: ModifiersSpec, defaults: ModifiersSpec, key: str
-    ) -> Content:
-        if not cls._differs_from_defaults(saved, defaults, key):
-            return Content.styled("No change", "$text-muted")
-        return cls._selections(modifiers.get(defaults, key), modifiers.get(saved, key))
-
-    @on(Button.Pressed, "#reset-modifiers Button")
-    def _on_reset_modifiers(self) -> None:
-        self._reset_modifiers()
-
-    @work(exclusive=True, group="reset-modifiers")
-    async def _reset_modifiers(self) -> None:
-        spec = self._load()
-        if spec is None:
-            return
-        defaults = ModifiersSpec.from_dict(schema.default_modifiers())
-        if not any(
-            self._differs_from_defaults(spec.modifiers, defaults, key)
-            for key in modifiers.LISTS
-        ):
-            self.notify(
-                f"Modifiers settings already match the {MODEL_META} defaults! No changes made."
-            )
-            return
-        changes = [
-            widget
-            for key in modifiers.LISTS
-            for widget in (
-                SubSectionHeading(*_MODIFIER_HEADINGS[key]),
-                self._selections_panel(
-                    self._reset_selections(spec.modifiers, defaults, key)
-                ),
-            )
-        ]
-        confirmed = await self.app.push_screen_wait(
-            ConfirmModal(
-                Content.from_markup(
-                    "[b $warning]Reset Modifiers settings for spec [$primary]$name[/]"
-                    " to default?[/]",
-                    name=self.path.stem,
-                ),
-                details=[
-                    Static(
-                        "Do you want to reset this spec's Modifiers settings to the"
-                        f" {MODEL_META} default settings? The default settings are configured"
-                        " to ensure compatibility when exported to Godot;"
-                        f" {MODEL_META} is not able to preserve unique configurations that"
-                        " may conflict with the default settings. The following changes"
-                        " will be made:"
-                    ),
-                    *changes,
-                ],
-                config=ConfirmModalConfig(
-                    modal_title="Reset Modifiers", labels=("Cancel", "Confirm")
-                ),
-            )
-        )
-        if confirmed and self._write_modifiers(
-            {key: modifiers.get(defaults, key) for key in modifiers.LISTS}
-        ):
-            self.notify("Modifiers reset to defaults.")
 
     def _rename_role(self, role: str, new_name: str) -> None:
         """Raises `ValueError` for a bad name, or like `store.update_mesh_role`."""

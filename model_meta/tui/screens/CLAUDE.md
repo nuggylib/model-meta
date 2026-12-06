@@ -90,7 +90,9 @@ in the app (analogous to a route in a web app).
   row instead. It's rebuilt after each save and sync. `.max-five-rows` caps it
   at five rows, and more rows scroll. It is
   `readonly` outside edit mode, and `watch_editing` flips it with the fields.
-  Selecting a bone does nothing yet. **Mesh Roles:** after Sync Bones, an
+  Selecting a bone does nothing yet. Each root category (Armature
+  Configuration, Mesh Roles, Materials, Modifiers) starts with a
+  `SectionDescription`. **Mesh Roles:** after Sync Bones, an
   `#add-role` `ButtonInput` (enabled only in edit mode), then `#mesh-roles` with one `_role_group` per
   role in file order. **Add Role** trims the name and checks
   `mesh_roles.validate_name` against a fresh load, then refuses a name whose
@@ -144,7 +146,9 @@ in the app (analogous to a route in a web app).
   modal body,
   and **Decline** / **Accept** buttons. Accept writes `parenting.from_parents` of that map through
   `store.replace_required_bones` and refreshes `#required-bones`.
-  **Modifiers:** after Mesh Roles, a `$primary` `SectionDescription`, then a
+  **Materials:** after Mesh Roles, a `SectionDescription` with nothing under
+  it yet. **Modifiers:** a `ModifiersSection` (`../widgets/spec_screen/`),
+  bound to `editing`. It holds a `$primary` `SectionDescription`, then a
   `#reset-modifiers` `DescribedButton` (**Reset to Defaults**, `secondary`,
   enabled only in edit mode), then one `SubSectionHeading` per `modifiers.LISTS` key (`required.skinned_meshes`,
   `allowed`, `warn`, `fail`), each over a `.columns` split. On the left is a
@@ -161,8 +165,9 @@ in the app (analogous to a route in a web app).
   Unpicking a saved row releases it to the other levels at once. The
   required list offers only the live `allowed` picks. Each
   `SavedPickList.Changed` re-runs `_refresh_modifiers` (rows, locks and
-  panels for all four) and `has_edits`. On Save, `_save_modifiers` runs
-  after the fields, only when a list has edits. It writes
+  panels for all four), then bubbles to the screen for `has_edits`. On Save,
+  the section's `save()` runs after the fields, writing only when a list has
+  edits. It writes
   `modifiers.apply(mods, picks)` through `store.update_modifiers`, which
   drops required names not picked in `allowed`, then reloads and
   `mark_saved`s each list with what the file holds. A failed write is an
@@ -183,7 +188,7 @@ in the app (analogous to a route in a web app).
   Modifiers settings already match the defaults, like Sync Bones' no-change
   toast. Confirm writes `schema.default_modifiers()` at once
   through `_write_modifiers` (shared with Save), which leaves every list
-  showing the file and drops unsaved picks.
+  showing the file, drops unsaved picks and posts `SpecSection.EditsChanged`.
   **Edit mode:** the fields start `disabled`; `e`
   (**Edit**, shown only outside edit mode) sets `editing`, which enables
   every field and focuses the first. Each field's `EditsChanged` recomputes
@@ -195,13 +200,15 @@ in the app (analogous to a route in a web app).
   instead renames the role its `saved_value` names: the new name gets Add
   Role's checks against the other roles, `store.update_mesh_role` writes it,
   and the role's group is rebuilt in place (a mounted table's id can't
-  change). The first failure is an error toast. `ctrl+e` (**Stop editing**,
+  change). Then each `SpecSection` saves in page order. The first failure is
+  an error toast and stops the save. `ctrl+e` (**Stop editing**,
   shown only while editing; not `e`, which a focused Input takes as text)
   leaves edit mode, as does `escape` while editing; `escape` outside edit mode
   leaves the page. Leaving with no edits just clears `editing`, and with
   edits a `@work(exclusive=True, group="confirm-discard")` worker
   `push_screen_wait`s `ConfirmModal("Discard unsaved changes?")`: Yes
-  `revert`s every field and leaves edit mode, No keeps editing.
+  `revert`s every field and `SpecSection` and leaves edit mode, No keeps
+  editing.
   **`d` (Delete spec):** shown only outside edit mode. A
   `@work(exclusive=True, group="delete-spec")` worker runs
   `confirm_delete_spec` with `models_dir` and its namespace's results
