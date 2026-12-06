@@ -2,6 +2,15 @@
 
 This document covers the basic usage flow for `model-meta`. It is not a comprehensive user guide, but does describe the "happy path".
 
+## Use Cases
+
+1. Create a shared specification to use between similar [_hero_ asset](https://nhance-school.com/tools/glossary/hero-vs-background-assets) model files
+2. Comprehensive "export pre-flight" model file testing (based on your specs), including:
+   1. Armature existence and expected bones (plus parenting rules)
+   2. Mesh existence checks (by role) to verify correct vertex group and weight is assigned (specifically for rigging)
+   3. Materials setup and texture map bakes for all meshes
+   4. Proper Modifier configuration (with opinionated defaults aimed at compatibility with Godot)
+
 ## First-time setup
 
 `model-meta` does not require first-time setup, but _does_ assume that you have Blender installed in some default location.
