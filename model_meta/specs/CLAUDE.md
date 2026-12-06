@@ -10,9 +10,14 @@ disk. **No Textual, no UI.**
 
 ## Files
 - `schema.py` — the document's vocabulary (`TEXTURE_MAPS`, `MODIFIERS`) and
-  `skeleton(model_type)`, the complete empty-valued document a new spec is
-  written as. Its non-empty values are `armature.required_bones: {"": []}`
-  (an empty root list) and `modifiers.required.skinned_meshes: ["ARMATURE"]`.
+  `skeleton(model_type)`, the complete document a new spec is written as.
+  Everything is empty except `armature.required_bones: {"": []}` (an empty
+  root list) and `modifiers`. `required.skinned_meshes` is `["ARMATURE"]`,
+  `allowed` is `DEFAULT_ALLOWED` (ARMATURE, TRIANGULATE), `warn` is
+  `DEFAULT_WARN` (COLLISION, SURFACE), and `fail` is every other `MODIFIERS`
+  name in order. The defaults assume glTF export with Apply Modifiers off,
+  which shape keys need. That drops every modifier but Armature, so any
+  modifier that changes the mesh would make Godot differ from Blender.
 - `naming.py` — `normalize(raw)` and `validate(raw)`: the rules a model-type
   name must satisfy to be both a filename and a stored value.
   `kebab(name)` turns a name into lowercase kebab-case (`DoomBuggies` →
@@ -63,13 +68,15 @@ disk. **No Textual, no UI.**
   `LISTS` is the four editable lists in display order; `skinned_meshes` stands
   for `required.skinned_meshes`. `get(mods, name)` returns one.
   `choices(mods)`: `MODIFIERS`, then every list's unknown names, deduped.
-  Each name sits in one category: `allowed`, `warn` and `fail` exclude each
-  other, and `fail` excludes `skinned_meshes`. `conflicts(mods, name)` maps
-  each name in a list that conflicts with `name` to those lists (more than one
-  for a hand-written overlap). `assign(mods, name, checked)` sets that list to
-  `checked` in `choices` order (deduped) and removes `checked` from every
-  conflicting list; unchecking only removes. Returns a new `Modifiers`, `extra`
-  kept. `format_list(names)`: `", "`-joined, `[]` when empty.
+  `LEVELS` is `allowed`, `warn` and `fail`: a name sits in at most one.
+  `skinned_meshes` stays out of that rule and may hold only allowed names.
+  `Picks` maps each `LISTS` key to its picked names. `level_of(picks, name)`
+  is the first level holding `name`, or `None`. `locked(picks, level)` is
+  the names picked in another level and not in `level`, which `level` can't
+  pick (a hand-written overlap stays unpickable only where it isn't picked).
+  `apply(mods, picks)` sets every list to its picks in `choices` order (plus
+  any picked name `choices` lacks) and drops `skinned_meshes` names that
+  aren't picked in `allowed`. Returns a new `Modifiers`, `extra` kept.
 - `store.py` — the filesystem: `create(specs_dir, model_type)` writes a new
   skeleton (raising `FileExistsError` rather than overwriting),
   `list_specs(specs_dir)` classifies every spec as `OK` / `UNREADABLE` /
@@ -136,9 +143,10 @@ the filename wins and the file is reported as mismatched.
 
 ## The constants are vocabulary, not yet enforced
 `TEXTURE_MAPS` (all 19 of Godot's `BaseMaterial3D.TextureParam`, lowercased
-without the `TEXTURE_` prefix) and `MODIFIERS` (a curated 20 Blender modifier
-identifiers, not Blender's full ~55, which drifts every release) are the schema
-*definition*. **Nothing validates against them.** A spec written today can hold
+without the `TEXTURE_` prefix) and `MODIFIERS` (every Blender modifier type a
+mesh can hold, from `rna_enum_object_modifier_type_items`, without Grease Pencil
+or volume-only types) are the schema *definition*. **Nothing validates against
+them.** A spec written today can hold
 any string in those arrays and no code objects. They exist so the skeleton and a
 later validator key off one list instead of two. The role view's texture
 checklist offers `TEXTURE_MAPS` and the Modifiers form's checklists offer

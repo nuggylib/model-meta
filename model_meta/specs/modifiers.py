@@ -1,8 +1,8 @@
-"""Modifiers: the four modifier lists, and moving a name between them."""
+"""Modifiers: the four modifier lists, and building them from picks."""
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 
 from model_meta.core.spec import ModifiersSpec
@@ -10,13 +10,9 @@ from model_meta.specs import schema
 
 # `skinned_meshes` stands for `required.skinned_meshes`.
 LISTS = ("skinned_meshes", "allowed", "warn", "fail")
+LEVELS = ("allowed", "warn", "fail")
 
-_CONFLICTS = {
-    "skinned_meshes": ("fail",),
-    "allowed": ("warn", "fail"),
-    "warn": ("allowed", "fail"),
-    "fail": ("skinned_meshes", "allowed", "warn"),
-}
+Picks = Mapping[str, Collection[str]]
 
 
 def get(mods: ModifiersSpec, name: str) -> list[str]:
@@ -34,29 +30,31 @@ def choices(mods: ModifiersSpec) -> list[str]:
     return list(dict.fromkeys([*schema.MODIFIERS, *found]))
 
 
-def conflicts(mods: ModifiersSpec, name: str) -> dict[str, list[str]]:
-    """Each modifier in a list that conflicts with list `name`, and those lists."""
-    found: dict[str, list[str]] = {}
-    for other in _CONFLICTS[name]:
-        for modifier in dict.fromkeys(get(mods, other)):
-            found.setdefault(modifier, []).append(other)
-    return found
+def level_of(picks: Picks, name: str) -> str | None:
+    """The first of `LEVELS` whose picks hold `name`."""
+    return next((level for level in LEVELS if name in picks[level]), None)
 
 
-def assign(mods: ModifiersSpec, name: str, checked: Collection[str]) -> ModifiersSpec:
-    """List `name` set to `checked`, which leaves every list it conflicts with."""
-    lists = {key: get(mods, key) for key in LISTS}
-    lists[name] = [modifier for modifier in choices(mods) if modifier in checked]
-    for other in _CONFLICTS[name]:
-        lists[other] = [m for m in lists[other] if m not in checked]
+def locked(picks: Picks, level: str) -> set[str]:
+    """Names picked in another level and not in `level`, which can't be picked there."""
+    others = {name for other in LEVELS if other != level for name in picks[other]}
+    return others - set(picks[level])
+
+
+def apply(mods: ModifiersSpec, picks: Picks) -> ModifiersSpec:
+    """Every list set to its picks in `choices` order; `skinned_meshes` keeps only
+    allowed ones. `extra` is kept."""
+    order = dict.fromkeys([*choices(mods), *(m for key in LISTS for m in picks[key])])
+    lists = {key: [m for m in order if m in picks[key]] for key in LISTS}
     return replace(
         mods,
-        required=replace(mods.required, skinned_meshes=lists["skinned_meshes"]),
+        required=replace(
+            mods.required,
+            skinned_meshes=[
+                m for m in lists["skinned_meshes"] if m in picks["allowed"]
+            ],
+        ),
         allowed=lists["allowed"],
         warn=lists["warn"],
         fail=lists["fail"],
     )
-
-
-def format_list(names: Sequence[str]) -> str:
-    return ", ".join(names) if names else "[]"

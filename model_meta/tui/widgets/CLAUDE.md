@@ -105,10 +105,23 @@ in the screen that owns it.
   unless it's `locked` (already saved). A locked row is `on $success-muted`,
   a picked one `on $accent-muted`, and the detail is `$text-muted`.
   `picked` is the picked labels in list order; the `picked` constructor arg
-  sets the starting picks. Used in `SpecScreen`'s Add meshes `ConfirmModal`.
+  sets the starting picks, and `readonly` passes through. Used in
+  `SpecScreen`'s Add meshes `ConfirmModal`.
   `SinglePickList(PickList)` keeps at most one pick: picking a row unpicks
   the other, and picking the picked row unpicks it. `pick` is it, or `None`.
   Used for `RoleMeshModal`'s `vtx_grp`.
+- `saved_pick_list.py` — `SavedPickList(PickList)`, picks measured against
+  a `saved` list, which is also the starting picks. Rows color their label
+  text, not their background: picked and saved `$success`, picked and unsaved
+  `$accent`, saved but unpicked `$error`, `locked` (never toggled)
+  `$text-muted`. The detail is `$text-muted`. Each toggle posts
+  `SavedPickList.Changed`. `removed` is the saved labels not picked or no
+  longer offered, `has_edits` whether the picks differ from `saved`, and
+  `is_saved(label)` checks one. `set_picks` swaps the rows (restyling in
+  place, keeping the highlight, when the labels are unchanged) and keeps
+  every pick, so a row that leaves and returns is still picked.
+  `mark_saved(saved)` resets both to `saved`, and `revert()` resets the picks.
+  It never writes. Used for `SpecScreen`'s modifier lists.
 - `app_footer.py` — `AppFooter(Footer)`, the footer `Layout` composes: the
   bindings, then a `BlenderStatusLabel` that `watch`es the app's
   `blender_status`. `Footer` recomposes on every bindings change, so the label

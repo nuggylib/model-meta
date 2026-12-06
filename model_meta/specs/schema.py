@@ -28,34 +28,74 @@ TEXTURE_MAPS = (
     "orm",
 )
 
-# Blender modifier type identifiers, curated to what comes up in Godot-bound
-# work. Not Blender's full ~55 — that list drifts every release.
+# Every type in Blender's rna_enum_object_modifier_type_items that a mesh can
+# hold: no Grease Pencil or volume-only types.
 MODIFIERS = (
     "ARMATURE",
     "ARRAY",
     "BEVEL",
     "BOOLEAN",
+    "BUILD",
     "CAST",
+    "CLOTH",
+    "COLLISION",
+    "CORRECTIVE_SMOOTH",
+    "CURVE",
     "DATA_TRANSFER",
     "DECIMATE",
     "DISPLACE",
+    "DYNAMIC_PAINT",
     "EDGE_SPLIT",
+    "EXPLODE",
+    "FLUID",
+    "HOOK",
+    "LAPLACIANDEFORM",
+    "LAPLACIANSMOOTH",
     "LATTICE",
+    "MASK",
+    "MESH_CACHE",
+    "MESH_DEFORM",
+    "MESH_SEQUENCE_CACHE",
     "MIRROR",
     "MULTIRES",
+    "NODES",
+    "NORMAL_EDIT",
+    "OCEAN",
+    "PARTICLE_INSTANCE",
+    "PARTICLE_SYSTEM",
     "REMESH",
+    "SCREW",
     "SHRINKWRAP",
+    "SIMPLE_DEFORM",
+    "SKIN",
     "SMOOTH",
+    "SOFT_BODY",
     "SOLIDIFY",
     "SUBSURF",
+    "SURFACE",
+    "SURFACE_DEFORM",
     "TRIANGULATE",
-    "WELD",
+    "UV_PROJECT",
+    "UV_WARP",
+    "VERTEX_WEIGHT_EDIT",
+    "VERTEX_WEIGHT_MIX",
+    "VERTEX_WEIGHT_PROXIMITY",
+    "VOLUME_TO_MESH",
+    "WARP",
+    "WAVE",
     "WEIGHTED_NORMAL",
+    "WELD",
+    "WIREFRAME",
 )
+
+# Shape keys only survive glTF export with Apply Modifiers off, and then the
+# exporter drops every modifier but Armature. A dropped modifier that changes
+# the mesh makes Godot's model differ from Blender's, so it fails.
+DEFAULT_ALLOWED = ("ARMATURE", "TRIANGULATE")
+DEFAULT_WARN = ("COLLISION", "SURFACE")
 
 
 def skeleton(model_type: str) -> dict:
-    """A complete, empty-valued spec — valid shape from the first write."""
     return {
         "model_type": model_type,
         "armature": {
@@ -67,8 +107,12 @@ def skeleton(model_type: str) -> dict:
         "materials": {},
         "modifiers": {
             "required": {"skinned_meshes": ["ARMATURE"]},
-            "allowed": [],
-            "warn": [],
-            "fail": [],
+            "allowed": list(DEFAULT_ALLOWED),
+            "warn": list(DEFAULT_WARN),
+            "fail": [
+                name
+                for name in MODIFIERS
+                if name not in {*DEFAULT_ALLOWED, *DEFAULT_WARN}
+            ],
         },
     }

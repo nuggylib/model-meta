@@ -11,7 +11,7 @@ from model_meta.tui.widgets.split_row_option_list import ListOption, SplitRowOpt
 @dataclass(frozen=True)
 class Pick:
     label: str
-    # Already saved: shown, never toggled
+    # Shown, never toggled. PickList styles it as already saved.
     locked: bool = False
     detail: str | None = None
 
@@ -22,13 +22,19 @@ class PickList(SplitRowOptionList):
         picks: Sequence[Pick] = (),
         picked: Collection[str] = (),
         *,
+        readonly: bool = False,
         id: str | None = None,
         classes: str | None = None,
     ):
         """Pass labels that are unique: each is its row's value."""
         self._picks = {pick.label: pick for pick in picks}
         self._picked = set(picked)
-        super().__init__([self._entry(pick) for pick in picks], id=id, classes=classes)
+        super().__init__(
+            [self._entry(pick) for pick in picks],
+            readonly=readonly,
+            id=id,
+            classes=classes,
+        )
 
     @property
     def picked(self) -> list[str]:

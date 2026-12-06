@@ -143,10 +143,33 @@ in the app (analogous to a route in a web app).
   capped at ten rows by `.max-ten-rows`, so the list scrolls instead of the
   modal body,
   and **Decline** / **Accept** buttons. Accept writes `parenting.from_parents` of that map through
-  `store.replace_required_bones` and refreshes `#required-bones`. **Edit mode:** the fields start `disabled`; `e`
+  `store.replace_required_bones` and refreshes `#required-bones`.
+  **Modifiers:** after Mesh Roles, a `$primary` `SectionDescription`, then one
+  `SubSectionHeading` per `modifiers.LISTS` key (`required.skinned_meshes`,
+  `allowed`, `warn`, `fail`), each over a `.columns` split. On the left is a
+  `.max-five-rows` `#modifiers-<key>` `SavedPickList`, `readonly` outside
+  edit mode. On the right is a `.panel` `VerticalScroll` capped by the same
+  class, holding `#modifiers-<key>-panel`. It shows up to three groups, each
+  only when it has names: a bold heading (`Saved:` `$success`, `Unsaved:`
+  `$warning`, `Unsaved Removals:` `$error`), then its names one per line as
+  `- NAME` in the default text color. With no groups it shows
+  `No modifiers` in `$text-muted`. `_modifier_order` holds
+  the rows, `modifiers.choices` of the spec as read. The three levels list
+  every row. A row picked in another level is `locked`, and each row's
+  detail names its live level (`level: warn`), from `modifiers.level_of`.
+  Unpicking a saved row releases it to the other levels at once. The
+  required list offers only the live `allowed` picks. Each
+  `SavedPickList.Changed` re-runs `_refresh_modifiers` (rows, locks and
+  panels for all four) and `has_edits`. On Save, `_save_modifiers` runs
+  after the fields, only when a list has edits. It writes
+  `modifiers.apply(mods, picks)` through `store.update_modifiers`, which
+  drops required names not picked in `allowed`, then reloads and
+  `mark_saved`s each list with what the file holds. A failed write is an
+  error toast and stops the save. Discard `revert`s the lists too.
+  **Edit mode:** the fields start `disabled`; `e`
   (**Edit**, shown only outside edit mode) sets `editing`, which enables
   every field and focuses the first. Each field's `EditsChanged` recomputes
-  `has_edits` (any field has edits), and `check_action` shows `ctrl+s`
+  `has_edits` (any field or modifier list has edits), and `check_action` shows `ctrl+s`
   (**Save**) only while editing with edits. Not `s`, which a focused Input
   takes as text. Save refuses if any edited field is invalid, then writes
   each edited field's trimmed value through its `_writers` entry (keyed by
