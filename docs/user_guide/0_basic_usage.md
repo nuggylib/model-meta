@@ -22,6 +22,8 @@ For example, adding a directory, `/some/path/to/AwesomeModels` would be placed i
 
 `model-meta` does not require specific naming conventions for your directory names. However, this means that it WILL use different strings from the last segment of a path in some cases. For example, `/some/path/to/Weird Models` (with a space), would get the namespace `WeirdModels` (without the space).
 
+> TODO: Document other exception cases, paying attention to platform differences in pathing
+
 ### Models Directories
 
 When adding a new Models Directory, all `*.blend` files located in the directory will be shown in the newly-created, corresponding Models Directories tab. Backup files (e.g., `*.blend1`) are _not_ displayed.
