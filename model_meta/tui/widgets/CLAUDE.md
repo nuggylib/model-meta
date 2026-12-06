@@ -115,9 +115,8 @@ in the screen that owns it.
   text, not their background: picked and saved `$success`, picked and unsaved
   `$accent`, saved but unpicked `$error`, `locked` (never toggled)
   `$text-muted`. The detail is `$text-muted`. Each toggle posts
-  `SavedPickList.Changed`. `removed` is the saved labels not picked or no
-  longer offered, `has_edits` whether the picks differ from `saved`, and
-  `is_saved(label)` checks one. `set_picks` swaps the rows (restyling in
+  `SavedPickList.Changed`. `saved` is the saved labels, and `has_edits`
+  whether the picks differ from them. `set_picks` swaps the rows (restyling in
   place, keeping the highlight, when the labels are unchanged) and keeps
   every pick, so a row that leaves and returns is still picked.
   `mark_saved(saved)` resets both to `saved`, and `revert()` resets the picks.

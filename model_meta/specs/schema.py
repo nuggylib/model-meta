@@ -95,6 +95,17 @@ DEFAULT_ALLOWED = ("ARMATURE", "TRIANGULATE")
 DEFAULT_WARN = ("COLLISION", "SURFACE")
 
 
+def default_modifiers() -> dict:
+    return {
+        "required": {"skinned_meshes": ["ARMATURE"]},
+        "allowed": list(DEFAULT_ALLOWED),
+        "warn": list(DEFAULT_WARN),
+        "fail": [
+            name for name in MODIFIERS if name not in {*DEFAULT_ALLOWED, *DEFAULT_WARN}
+        ],
+    }
+
+
 def skeleton(model_type: str) -> dict:
     return {
         "model_type": model_type,
@@ -105,14 +116,5 @@ def skeleton(model_type: str) -> dict:
         },
         "mesh_roles": {},
         "materials": {},
-        "modifiers": {
-            "required": {"skinned_meshes": ["ARMATURE"]},
-            "allowed": list(DEFAULT_ALLOWED),
-            "warn": list(DEFAULT_WARN),
-            "fail": [
-                name
-                for name in MODIFIERS
-                if name not in {*DEFAULT_ALLOWED, *DEFAULT_WARN}
-            ],
-        },
+        "modifiers": default_modifiers(),
     }

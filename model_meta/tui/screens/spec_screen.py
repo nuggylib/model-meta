@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Collection, Sequence
 from contextlib import aclosing
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar, cast
@@ -25,7 +25,7 @@ from model_meta.core.blender_bridge import (
     subscribe_armatures,
     subscribe_meshes,
 )
-from model_meta.core.spec import MeshRolesSpec, RoleMesh, Spec
+from model_meta.core.spec import MeshRolesSpec, ModifiersSpec, RoleMesh, Spec
 from model_meta.specs import (
     bones,
     mesh_roles,
@@ -39,6 +39,7 @@ from model_meta.tui.screens.confirm_modal import ConfirmModal, ConfirmModalConfi
 from model_meta.tui.screens.delete_spec_modal import confirm_delete_spec
 from model_meta.tui.screens.role_mesh_modal import RoleMeshModal
 from model_meta.tui.templates.layout import Layout
+from model_meta.tui.theme import MODEL_META, MODEL_META_BRIDGE
 from model_meta.tui.widgets.app_footer import BlenderStatus
 from model_meta.tui.widgets.button_input import ButtonInput
 from model_meta.tui.widgets.described_button import DescribedButton
@@ -94,7 +95,7 @@ class SpecScreen(Layout):
         self.description = (
             f"This is the spec defintion for [b $primary]{path.stem}[/]. Specs define the expected attributes"
             " for all linked models. While it is possible to create a spec from scratch, it's better to have a"
-            " complete (or partially complete) model file so that model-meta can use the live Blender scene to"
+            f" complete (or partially complete) model file so that {MODEL_META} can use the live Blender scene to"
             " help you create/edit your spec as conveniently as possible."
         )
         self._writers: dict[str, Callable[[str], None]] = {
@@ -118,7 +119,7 @@ class SpecScreen(Layout):
                 description=(
                     "Armature specification for your model. This section describes what your expected armature is, how"
                     " many bones it should have, and how those bones should be parented within the armature itself."
-                    " [$secondary]model-meta[/] assumes that you are wiring up this armature for animation driven by Godot, which is ideal"
+                    f" {MODEL_META} assumes that you are wiring up this armature for animation driven by Godot, which is ideal"
                     " for models that need to respond to phsyics forces (such as wheels spinning or suspension arms compressing)."
                 ),
             )
@@ -175,7 +176,7 @@ class SpecScreen(Layout):
                 description=(
                     "The expected meshes in your model, grouped by their logical 'role'; for example, a vehicle"
                     " with 4 repeating wheel meshes should place them all within a 'wheel' role. 'roles' are "
-                    " concepts within model-meta that group together related meshes. "
+                    f" concepts within {MODEL_META} that group together related meshes. "
                 ),
             )
             yield Static(
@@ -199,11 +200,21 @@ class SpecScreen(Layout):
                 label="Modifiers",
                 description=(
                     "The modifier configuration for the spec. You don't have as much liberty with modifier choices"
-                    " given the limitations from Godot; most of them are not supported in Godot. model-meta keeps your"
+                    f" given the limitations from Godot; most of them are not supported in Godot. {MODEL_META} keeps your"
                     " base configuration to settings that are compatible with Godot. You are able to alter these settings,"
                     " but do so at your own risk. [$warning]It's up to you to ensure your model is compatible with atypical"
                     " selections.[/]"
                 ),
+            )
+            yield DescribedButton(
+                label="Reset to Defaults",
+                description=(
+                    "Use this button to [$warning]override[/] this spec's Modifiers settings with"
+                    f" the {MODEL_META} defaults. A confirmation shows every change first."
+                ),
+                button_classes=["secondary"],
+                id="reset-modifiers",
+                disabled=True,
             )
             saved = {
                 key: modifiers.get(spec.modifiers, key) if spec else []
@@ -232,12 +243,16 @@ class SpecScreen(Layout):
         )
         return HorizontalGroup(
             picker,
-            VerticalScroll(
-                Static(self._selections(picker), id=f"modifiers-{key}-panel"),
-                classes="panel max-five-rows",
+            self._selections_panel(
+                self._selections(picker.picked, picker.saved),
+                id=f"modifiers-{key}-panel",
             ),
             classes="columns gap-below",
         )
+
+    @staticmethod
+    def _selections_panel(content: Content, id: str | None = None) -> VerticalScroll:
+        return VerticalScroll(Static(content, id=id), classes="panel max-five-rows")
 
     def _modifier_picks(self, key: str, picks: modifiers.Picks) -> list[Pick]:
         if key == "skinned_meshes":
@@ -256,15 +271,11 @@ class SpecScreen(Layout):
         return None if level is None else f"level: {level}"
 
     @staticmethod
-    def _selections(picker: SavedPickList) -> Content:
+    def _selections(picked: Sequence[str], saved: Collection[str]) -> Content:
         groups = (
-            ("Saved:", "$success", [n for n in picker.picked if picker.is_saved(n)]),
-            (
-                "Unsaved:",
-                "$warning",
-                [n for n in picker.picked if not picker.is_saved(n)],
-            ),
-            ("Unsaved Removals:", "$error", picker.removed),
+            ("Saved:", "$success", [n for n in picked if n in saved]),
+            ("Unsaved:", "$warning", [n for n in picked if n not in saved]),
+            ("Unsaved Removals:", "$error", [n for n in saved if n not in picked]),
         )
         lines = [
             line
@@ -291,7 +302,7 @@ class SpecScreen(Layout):
         for key, picker in pickers.items():
             picker.set_picks(self._modifier_picks(key, picks))
             self.query_one(f"#modifiers-{key}-panel", Static).update(
-                self._selections(picker)
+                self._selections(picker.picked, picker.saved)
             )
 
     @on(SavedPickList.Changed)
@@ -469,7 +480,9 @@ class SpecScreen(Layout):
         fields = self.query(EditableField)
         for field in fields:
             field.disabled = not editing
-        for control in self.query("#sync-bones, #add-role, .delete-role, .add-meshes"):
+        for control in self.query(
+            "#sync-bones, #add-role, #reset-modifiers, .delete-role, .add-meshes"
+        ):
             control.disabled = not editing
         self.query_one("#required-bones", SplitRowOptionList).readonly = not editing
         for picker in self.query(SavedPickList):
@@ -555,7 +568,13 @@ class SpecScreen(Layout):
         pickers = self._modifier_pickers()
         if not any(picker.has_edits for picker in pickers.values()):
             return True
-        picks = {key: picker.picked for key, picker in pickers.items()}
+        return self._write_modifiers(
+            {key: picker.picked for key, picker in pickers.items()}
+        )
+
+    def _write_modifiers(self, picks: modifiers.Picks) -> bool:
+        """Every list ends up showing the file as written, unsaved picks dropped.
+        `False` after an error notice."""
         try:
             store.update_modifiers(self.path, lambda mods: modifiers.apply(mods, picks))
         except (OSError, ValueError) as error:
@@ -568,11 +587,81 @@ class SpecScreen(Layout):
         self._modifier_order = list(
             dict.fromkeys([*self._modifier_order, *modifiers.choices(spec.modifiers)])
         )
-        for key, picker in pickers.items():
+        for key, picker in self._modifier_pickers().items():
             picker.mark_saved(modifiers.get(spec.modifiers, key))
         self._refresh_modifiers()
         self._on_edits_changed()
         return True
+
+    @staticmethod
+    def _differs_from_defaults(
+        saved: ModifiersSpec, defaults: ModifiersSpec, key: str
+    ) -> bool:
+        return set(modifiers.get(saved, key)) != set(modifiers.get(defaults, key))
+
+    @classmethod
+    def _reset_selections(
+        cls, saved: ModifiersSpec, defaults: ModifiersSpec, key: str
+    ) -> Content:
+        if not cls._differs_from_defaults(saved, defaults, key):
+            return Content.styled("No change", "$text-muted")
+        return cls._selections(modifiers.get(defaults, key), modifiers.get(saved, key))
+
+    @on(Button.Pressed, "#reset-modifiers Button")
+    def _on_reset_modifiers(self) -> None:
+        self._reset_modifiers()
+
+    @work(exclusive=True, group="reset-modifiers")
+    async def _reset_modifiers(self) -> None:
+        spec = self._load()
+        if spec is None:
+            return
+        defaults = ModifiersSpec.from_dict(schema.default_modifiers())
+        if not any(
+            self._differs_from_defaults(spec.modifiers, defaults, key)
+            for key in modifiers.LISTS
+        ):
+            self.notify(
+                f"Modifiers settings already match the {MODEL_META} defaults! No changes made."
+            )
+            return
+        changes = [
+            widget
+            for key in modifiers.LISTS
+            for widget in (
+                SubSectionHeading(*_MODIFIER_HEADINGS[key]),
+                self._selections_panel(
+                    self._reset_selections(spec.modifiers, defaults, key)
+                ),
+            )
+        ]
+        confirmed = await self.app.push_screen_wait(
+            ConfirmModal(
+                Content.from_markup(
+                    "[b $warning]Reset Modifiers settings for spec [$primary]$name[/]"
+                    " to default?[/]",
+                    name=self.path.stem,
+                ),
+                details=[
+                    Static(
+                        "Do you want to reset this spec's Modifiers settings to the"
+                        f" {MODEL_META} default settings? The default settings are configured"
+                        " to ensure compatibility when exported to Godot;"
+                        f" {MODEL_META} is not able to preserve unique configurations that"
+                        " may conflict with the default settings. The following changes"
+                        " will be made:"
+                    ),
+                    *changes,
+                ],
+                config=ConfirmModalConfig(
+                    modal_title="Reset Modifiers", labels=("Cancel", "Confirm")
+                ),
+            )
+        )
+        if confirmed and self._write_modifiers(
+            {key: modifiers.get(defaults, key) for key in modifiers.LISTS}
+        ):
+            self.notify("Modifiers reset to defaults.")
 
     def _rename_role(self, role: str, new_name: str) -> None:
         """Raises `ValueError` for a bad name, or like `store.update_mesh_role`."""
@@ -811,7 +900,7 @@ class SpecScreen(Layout):
         the bridge is down or Blender is busy."""
         if not self.bridge_connected:
             self.notify(
-                "Blender must be running with the model-meta-bridge addon installed",
+                f"Blender must be running with the {MODEL_META_BRIDGE} addon installed",
                 severity="error",
             )
             return None

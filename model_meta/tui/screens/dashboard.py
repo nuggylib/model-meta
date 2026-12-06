@@ -33,6 +33,7 @@ from model_meta.tui.screens.link_spec_modal import LinkSpecModal
 from model_meta.tui.screens.model_report import ModelReportScreen
 from model_meta.tui.screens.spec_screen import SpecScreen
 from model_meta.tui.templates.layout import Layout
+from model_meta.tui.theme import MODEL_META
 from model_meta.tui.widgets.labeled_field import LabeledField
 from model_meta.tui.widgets.option_list_container import (
     ListTab,
@@ -73,7 +74,7 @@ class DashboardScreen(Layout):
     def __init__(self):
         super().__init__(page_title="Dashboard")
         self.description = (
-            "Welcome to model-meta! This is a tool intended to serve as an in-depth checklist for 3D modelers"
+            f"Welcome to {MODEL_META}! This is a tool intended to serve as an in-depth checklist for 3D modelers"
             " to use when preparing an asset for export into Godot. It's especially useful for games with assets"
             " that use repeating parts."
         )

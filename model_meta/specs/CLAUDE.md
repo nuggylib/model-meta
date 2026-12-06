@@ -12,7 +12,8 @@ disk. **No Textual, no UI.**
 - `schema.py` — the document's vocabulary (`TEXTURE_MAPS`, `MODIFIERS`) and
   `skeleton(model_type)`, the complete document a new spec is written as.
   Everything is empty except `armature.required_bones: {"": []}` (an empty
-  root list) and `modifiers`. `required.skinned_meshes` is `["ARMATURE"]`,
+  root list) and `modifiers`, which is `default_modifiers()` (also the Spec
+  screen's Reset to Defaults). `required.skinned_meshes` is `["ARMATURE"]`,
   `allowed` is `DEFAULT_ALLOWED` (ARMATURE, TRIANGULATE), `warn` is
   `DEFAULT_WARN` (COLLISION, SURFACE), and `fail` is every other `MODIFIERS`
   name in order. The defaults assume glTF export with Apply Modifiers off,

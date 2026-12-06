@@ -30,17 +30,12 @@ class SavedPickList(PickList):
         super().__init__(picks, saved, readonly=readonly, id=id, classes=classes)
 
     @property
-    def removed(self) -> list[str]:
-        """Saved labels that aren't picked, or aren't offered any more."""
-        picked = set(self.picked)
-        return [label for label in self._saved if label not in picked]
+    def saved(self) -> list[str]:
+        return list(self._saved)
 
     @property
     def has_edits(self) -> bool:
         return set(self.picked) != set(self._saved)
-
-    def is_saved(self, label: str) -> bool:
-        return label in self._saved
 
     def set_picks(self, picks: Sequence[Pick]) -> None:
         """Picks survive a row leaving, and show again if it returns."""

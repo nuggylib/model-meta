@@ -13,6 +13,9 @@ The Textual UI layer: everything the user sees and interacts with.
   `ModelMetaApp.on_mount`. Only `primary` (`#C003FF`, the studio color) is set.
   The other colors are listed commented out until each is picked against the
   contrast rules; until then Textual derives them from `primary`.
+  `MODEL_META` and `MODEL_META_BRIDGE` are markup snippets that show the app's
+  and the add-on's names in `$secondary`. Use them in every UI-text mention
+  (an f-string into markup), since a TCSS class can't style one word.
 - `bindings.py` — `MOVE`, the `↑↓` / `j` / `k` focus bindings every screen
   with a list of focus stops spreads into its `BINDINGS`.
 

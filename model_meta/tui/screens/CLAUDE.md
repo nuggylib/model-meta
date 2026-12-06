@@ -144,8 +144,9 @@ in the app (analogous to a route in a web app).
   modal body,
   and **Decline** / **Accept** buttons. Accept writes `parenting.from_parents` of that map through
   `store.replace_required_bones` and refreshes `#required-bones`.
-  **Modifiers:** after Mesh Roles, a `$primary` `SectionDescription`, then one
-  `SubSectionHeading` per `modifiers.LISTS` key (`required.skinned_meshes`,
+  **Modifiers:** after Mesh Roles, a `$primary` `SectionDescription`, then a
+  `#reset-modifiers` `DescribedButton` (**Reset to Defaults**, `secondary`,
+  enabled only in edit mode), then one `SubSectionHeading` per `modifiers.LISTS` key (`required.skinned_meshes`,
   `allowed`, `warn`, `fail`), each over a `.columns` split. On the left is a
   `.max-five-rows` `#modifiers-<key>` `SavedPickList`, `readonly` outside
   edit mode. On the right is a `.panel` `VerticalScroll` capped by the same
@@ -166,6 +167,23 @@ in the app (analogous to a route in a web app).
   drops required names not picked in `allowed`, then reloads and
   `mark_saved`s each list with what the file holds. A failed write is an
   error toast and stops the save. Discard `revert`s the lists too.
+  `_selections(picked, saved)` builds a panel's text and
+  `_selections_panel` its `.panel` scroller. **Reset to Defaults:** runs
+  the `@work(exclusive=True, group="reset-modifiers")` worker, which
+  `push_screen_wait`s a `ConfirmModal` titled `Reset Modifiers` with
+  **Cancel** / **Confirm**. Its question is bold `$warning` with the spec's
+  stem in `$primary`. The details are a paragraph saying the defaults keep
+  Godot exports compatible and can't preserve conflicting configurations,
+  then each list's `SubSectionHeading` over a panel built by
+  `_reset_selections(saved, defaults, key)`, where `saved` is the spec file
+  as read and ignores unsaved picks. A list that doesn't
+  `_differs_from_defaults` (names compared, order ignored) shows `No change`
+  in `$text-muted`, and any other list shows `_selections(defaults, saved)`.
+  When no list differs, no modal opens: an information toast says the
+  Modifiers settings already match the defaults, like Sync Bones' no-change
+  toast. Confirm writes `schema.default_modifiers()` at once
+  through `_write_modifiers` (shared with Save), which leaves every list
+  showing the file and drops unsaved picks.
   **Edit mode:** the fields start `disabled`; `e`
   (**Edit**, shown only outside edit mode) sets `editing`, which enables
   every field and focuses the first. Each field's `EditsChanged` recomputes

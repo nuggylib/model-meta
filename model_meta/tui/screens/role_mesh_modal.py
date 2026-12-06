@@ -10,6 +10,7 @@ from textual.widgets import Button, Input
 from model_meta.core.spec import RoleMesh
 from model_meta.specs import mesh_roles
 from model_meta.tui.screens.confirm_modal import ConfirmModal, ConfirmModalConfig
+from model_meta.tui.theme import MODEL_META
 from model_meta.tui.widgets.button_input import ButtonInput
 from model_meta.tui.widgets.editable_field import EditableField
 from model_meta.tui.widgets.labeled_input import LabeledInput
@@ -49,7 +50,7 @@ class RoleMeshModal(ConfirmModal):
                 SubSectionHeading(
                     heading="vtx_grp",
                     description=(
-                        "Select the bone this mesh should move with. model-meta will expect that "
+                        f"Select the bone this mesh should move with. {MODEL_META} will expect that "
                         " all vertices in the mesh belong to AT LEAST one vertex group with the exact same string"
                         " as the name of the bone."
                     ),
@@ -58,7 +59,7 @@ class RoleMeshModal(ConfirmModal):
                 SubSectionHeading(
                     heading="weight",
                     description=(
-                        "The weight that model-meta will expect ALL vertices in this mesh to have for the specified"
+                        f"The weight that {MODEL_META} will expect ALL vertices in this mesh to have for the specified"
                         " vertex group."
                     ),
                 ),
