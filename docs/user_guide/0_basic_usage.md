@@ -6,7 +6,7 @@ This document covers the basic usage flow for `model-meta`. It is not a comprehe
 
 `model-meta` does not require first-time setup, but _does_ assume that you have Blender installed in some default location.
 
-> Coming later: Ability to set non-default install locations.
+> TODO: Ability to set non-default install locations.
 
 ## Dashboard
 
