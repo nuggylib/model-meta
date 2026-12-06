@@ -1,74 +1,114 @@
-"""The confirm modal — one Yes/No question before a destructive write."""
-
 from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import ClassVar, NamedTuple
 
 from textual import on
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical
-from textual.screen import ModalScreen
-from textual.widgets import Button, Footer, Static
+from textual.containers import HorizontalGroup, VerticalGroup
+from textual.content import Content
+from textual.widget import Widget
+from textual.widgets import Button, Input, Static
+from textual.widgets.button import ButtonVariant
+
+from model_meta.tui.bindings import MOVE
+from model_meta.tui.templates.modal import Modal
 
 
-class ConfirmModal(ModalScreen[bool]):
-    """Ask `question`; return `True` for Yes, `False` for No or `escape`.
+class ConfirmModalConfig(NamedTuple):
+    modal_title: str = "Confirm"
+    labels: tuple[str, str] = ("No", "Yes")
+    # Yes stays disabled until the Input matches it exactly.
+    confirm_text: str | None = None
 
-    **No** has focus on open, so a stray Enter cancels. `left`/`right` move
-    between the buttons. Writes nothing. Composes its own `Footer` and shadows
-    `q`, like `NewSpecModal`.
-    """
+
+_DEFAULT_CONFIG = ConfirmModalConfig()
+
+
+class ConfirmModal(Modal[bool]):
+    YES_VARIANT: ClassVar[ButtonVariant] = "default"
+    YES_CLASSES: ClassVar[str] = "secondary"
 
     BINDINGS = [
-        ("escape", "cancel", "Cancel"),
+        *MOVE,
         Binding("left", "app.focus_previous", show=False),
         Binding("right", "app.focus_next", show=False),
-        Binding("q", "noop", show=False),
     ]
 
-    DEFAULT_CSS = """
-    ConfirmModal {
-        align: center middle;
-    }
-    ConfirmModal > Vertical {
-        width: 80%;
-        max-width: 50;
-        height: auto;
-        padding: 1 2;
-        border: round $accent;
-        background: $surface;
-    }
-    ConfirmModal #confirm-question {
-        height: auto;
-    }
-    ConfirmModal #confirm-buttons {
-        height: auto;
-        align-horizontal: right;
-    }
-    ConfirmModal #confirm-buttons Button {
-        margin: 1 0 0 1;
-    }
-    """
-
-    def __init__(self, question: str) -> None:
-        super().__init__()
+    def __init__(
+        self,
+        question: str | Content | None = None,
+        details: Sequence[Widget] = (),
+        *,
+        heading: Sequence[Widget] = (),
+        config: ConfirmModalConfig = _DEFAULT_CONFIG,
+    ) -> None:
+        modal_title, labels, confirm_text = config
+        super().__init__(modal_title)
         self.question = question
+        self._details = details
+        self._heading = heading
+        self._no_label, self._yes_label = labels
+        self._confirm_text = confirm_text
 
-    def compose(self) -> ComposeResult:
-        with Vertical():
-            yield Static(self.question, id="confirm-question", markup=False)
-            with Horizontal(id="confirm-buttons"):
-                yield Button("No", id="confirm-no")
-                yield Button("Yes", id="confirm-yes", variant="error")
-        yield Footer()
+    def compose_heading(self) -> ComposeResult:
+        yield from self._heading
+
+    def compose_body(self) -> ComposeResult:
+        with VerticalGroup(classes="centered"):
+            if self.question is not None:
+                yield Static(self.question, id="confirm-question", markup=False)
+            yield from self._details
+            if self._confirm_text is not None:
+                yield Input(
+                    placeholder=self._confirm_text,
+                    id="confirm-input",
+                    classes="fill-width",
+                )
+            with HorizontalGroup(id="confirm-buttons"):
+                yield Button(self._no_label, id="confirm-no", classes="field-label")
+                yield Button(
+                    self._yes_label,
+                    id="confirm-yes",
+                    variant=self.YES_VARIANT,
+                    classes=self.YES_CLASSES,
+                    disabled=self._confirm_text is not None,
+                )
 
     def on_mount(self) -> None:
-        self.query_one("#confirm-no", Button).focus()
+        self._sync_yes()
+        self._focus_first()
+
+    def _focus_first(self) -> None:
+        if self._confirm_text is not None:
+            self.query_one("#confirm-input").focus()
+            return
+        detail = next(
+            (
+                widget
+                for detail in self._details
+                for widget in (detail, *detail.query("*"))
+                if widget.focusable
+            ),
+            None,
+        )
+        (detail or self.query_one("#confirm-no")).focus()
+
+    def _can_confirm(self) -> bool:
+        if self._confirm_text is None:
+            return True
+        return self.query_one("#confirm-input", Input).value == self._confirm_text
+
+    def _sync_yes(self) -> None:
+        self.query_one("#confirm-yes", Button).disabled = not self._can_confirm()
+
+    @on(Input.Changed, "#confirm-input")
+    def _on_confirm_input_changed(self) -> None:
+        self._sync_yes()
 
     def action_cancel(self) -> None:
         self.dismiss(False)
-
-    def action_noop(self) -> None:
-        """Absorb `q` so the app's global quit can't fire from the dialog."""
 
     @on(Button.Pressed, "#confirm-yes")
     def _on_yes(self) -> None:
