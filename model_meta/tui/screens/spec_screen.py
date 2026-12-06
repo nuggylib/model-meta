@@ -9,10 +9,8 @@ from rich.text import Text
 from textual import on, work
 from textual.binding import Binding
 from textual.containers import HorizontalGroup, VerticalGroup
-from textual.content import Content
 from textual.css.query import NoMatches
 from textual.reactive import reactive
-from textual.validation import Function
 from textual.widgets import Button, DataTable, Input, Static
 
 from model_meta.core.blender_bridge import (
@@ -26,13 +24,7 @@ from model_meta.core.blender_bridge import (
     subscribe_meshes,
 )
 from model_meta.core.spec import MeshRolesSpec, RoleMesh, Spec
-from model_meta.specs import (
-    bones,
-    mesh_roles,
-    naming,
-    parenting,
-    store,
-)
+from model_meta.specs import mesh_roles, naming, store
 from model_meta.tui.screens.confirm_modal import ConfirmModal, ConfirmModalConfig
 from model_meta.tui.screens.delete_spec_modal import confirm_delete_spec
 from model_meta.tui.screens.role_mesh_modal import RoleMeshModal
@@ -40,17 +32,14 @@ from model_meta.tui.templates.layout import Layout
 from model_meta.tui.theme import MODEL_META, MODEL_META_BRIDGE
 from model_meta.tui.widgets.app_footer import BlenderStatus
 from model_meta.tui.widgets.button_input import ButtonInput
-from model_meta.tui.widgets.described_button import DescribedButton
-from model_meta.tui.widgets.diffs_list import Diff, DiffsList
 from model_meta.tui.widgets.editable_field import EditableField
 from model_meta.tui.widgets.labeled_field import LabeledField
 from model_meta.tui.widgets.pick_list import Pick, PickList
 from model_meta.tui.widgets.saved_pick_list import SavedPickList
 from model_meta.tui.widgets.section_description import SectionDescription
+from model_meta.tui.widgets.spec_screen.armature_section import ArmatureSection
 from model_meta.tui.widgets.spec_screen.modifiers_section import ModifiersSection
 from model_meta.tui.widgets.spec_screen.spec_section import SpecSection
-from model_meta.tui.widgets.split_row_option_list import ListOption, SplitRowOptionList
-from model_meta.tui.widgets.sub_section_heading import SubSectionHeading
 
 if TYPE_CHECKING:
     from model_meta.app import ModelMetaApp
@@ -72,25 +61,20 @@ class SpecScreen(Layout):
     has_edits: reactive[bool] = reactive(False, bindings=True)
     bridge_connected: reactive[bool] = reactive(False, init=False)
     open_file: reactive[str | None] = reactive(None, init=False)
+    # None until the bridge reports them, and while Blender is busy.
+    scene_armatures: reactive[list[SceneArmature] | None] = reactive(None, init=False)
+    scene_meshes: reactive[list[SceneMesh] | None] = reactive(None, init=False)
 
     def __init__(self, path: Path, models_dir: Path):
         super().__init__(page_title=f"Spec > {path.stem}")
         self.path = path
         self.models_dir = models_dir
-        # None until the bridge reports them, and while Blender is busy.
-        self._scene_armatures: list[SceneArmature] | None = None
-        self._scene_meshes: list[SceneMesh] | None = None
         self.description = (
             f"This is the spec defintion for [b $primary]{path.stem}[/]. Specs define the expected attributes"
             " for all linked models. While it is possible to create a spec from scratch, it's better to have a"
             f" complete (or partially complete) model file so that {MODEL_META} can use the live Blender scene to"
             " help you create/edit your spec as conveniently as possible."
         )
-        self._writers: dict[str, Callable[[str], None]] = {
-            "armature-name": lambda name: store.update_armature(
-                self.path, store.ArmaturePatch(object_name=name)
-            ),
-        }
 
     def compose_heading(self):
         yield LabeledField(
@@ -102,62 +86,11 @@ class SpecScreen(Layout):
     def compose_body(self):
         spec = self._load()
         with VerticalGroup():
-            yield SectionDescription(
-                label="Armature Configuration",
-                description=(
-                    "Armature specification for your model. This section describes what your expected armature is, how"
-                    " many bones it should have, and how those bones should be parented within the armature itself."
-                    f" {MODEL_META} assumes that you are wiring up this armature for animation driven by Godot, which is ideal"
-                    " for models that need to respond to phsyics forces (such as wheels spinning or suspension arms compressing)."
-                ),
-            )
-            yield SubSectionHeading(
-                heading="Expected Armature",
-                description=(
-                    "The name of the armature you expect to exist in the model's scene tree."
-                ),
-            )
-            yield EditableField(
-                label="Armature Name",
-                value=spec.armature.object_name if spec else "",
-                validators=[
-                    Function(
-                        lambda name: (
-                            len(name.strip().encode("utf-8")) <= bones.MAX_BYTES
-                        ),
-                        f"An armature name can be at most {bones.MAX_BYTES} bytes.",
-                    )
-                ],
-                id="armature-name",
-                disabled=True,
-            )
-            yield SubSectionHeading(
-                heading="Required Bones",
-                description=(
-                    "The list of bones that are expected to exist within the expected armature. If the bone"
-                    " has a parent, it will be listed on the right side of the corresponding row."
-                ),
-            )
-            yield SplitRowOptionList(
-                self._bone_entries(spec),
-                readonly=True,
-                id="required-bones",
-                classes="max-five-rows gap-below",
-            )
-            yield DescribedButton(
-                label="Sync Bones",
-                description=Content.from_markup(
-                    (
-                        "Use this button to [$warning]override[/] the current list of bones in"
-                        " the [b $primary]$armature[/] armature. This will use the currently-connected"
-                        " Blender scene and populate this list if it finds a matching armature. The"
-                        " currently-connected Blender file (if any) is listed at the top of this page."
-                    ),
-                    armature=spec.armature.object_name if spec else "",
-                ),
-                button_classes=["secondary"],
-                id="sync-bones",
-                disabled=True,
+            yield ArmatureSection(self.path, spec.armature if spec else None).data_bind(
+                editing=SpecScreen.editing,
+                bridge_connected=SpecScreen.bridge_connected,
+                open_file=SpecScreen.open_file,
+                scene_armatures=SpecScreen.scene_armatures,
             )
             yield SectionDescription(
                 label="Mesh Roles",
@@ -329,10 +262,10 @@ class SpecScreen(Layout):
                     keep(message)
 
     def _keep_armatures(self, message: Armatures | None) -> None:
-        self._scene_armatures = None if message is None else message.armatures
+        self.scene_armatures = None if message is None else message.armatures
 
     def _keep_meshes(self, message: MeshReport | None) -> None:
-        self._scene_meshes = None if message is None else message.meshes
+        self.scene_meshes = None if message is None else message.meshes
 
     def _connected_file_text(self) -> str:
         if not self.bridge_connected:
@@ -367,12 +300,9 @@ class SpecScreen(Layout):
         return super().check_action(action, parameters)
 
     def watch_editing(self, editing: bool) -> None:
-        fields = self.query(EditableField)
-        for field in fields:
-            field.disabled = not editing
-        for control in self.query("#sync-bones, #add-role, .delete-role, .add-meshes"):
+        for control in self.query("#add-role, .role-name, .delete-role, .add-meshes"):
             control.disabled = not editing
-        self.query_one("#required-bones", SplitRowOptionList).readonly = not editing
+        fields = self.query(EditableField)
         if editing and fields:
             fields.first().focus()
 
@@ -394,7 +324,7 @@ class SpecScreen(Layout):
     @work(exclusive=True, group="confirm-discard")
     async def _confirm_discard(self) -> None:
         if await self.app.push_screen_wait(ConfirmModal("Discard unsaved changes?")):
-            for field in self.query(EditableField):
+            for field in self.query("EditableField.role-name").results(EditableField):
                 field.revert()
             for section in self.query(SpecSection):
                 section.revert()
@@ -426,29 +356,23 @@ class SpecScreen(Layout):
             return
         try:
             for field in edited:
+                if not field.has_class("role-name"):
+                    continue
                 value = field.value.strip()
-                renames_role = field.has_class("role-name")
                 try:
-                    if renames_role:
-                        self._rename_role(field.saved_value, value)
-                    else:
-                        self._writers[cast(str, field.id)](value)
+                    self._rename_role(field.saved_value, value)
                 except (OSError, ValueError) as error:
                     self.notify(
                         f"Could not save {field.label}: {error}", severity="error"
                     )
                     return
-                if renames_role:
-                    await self._replace_role_group(field, value)
-                else:
-                    field.mark_saved(value)
+                await self._replace_role_group(field, value)
         finally:
             # A replaced group's field never posts that its edits are gone.
             self._on_edits_changed()
         for section in self.query(SpecSection):
             if not await section.save():
                 return
-        self._refresh_bones()
         self.notify("Spec saved.")
 
     def _rename_role(self, role: str, new_name: str) -> None:
@@ -468,33 +392,6 @@ class SpecScreen(Layout):
             self._role_group(role, meshes), before=group
         )
         await group.remove()
-
-    @on(Button.Pressed, "#sync-bones Button")
-    def _on_sync_bones(self) -> None:
-        self._sync_bones()
-
-    @work(exclusive=True, group="sync-bones")
-    async def _sync_bones(self) -> None:
-        plan = self._sync_plan()
-        if plan is None:
-            return
-        parents, changes = plan
-        accepted = await self.app.push_screen_wait(
-            ConfirmModal(
-                details=[
-                    DiffsList(
-                        [self._diff(c) for c in changes],
-                        classes="fill-width max-ten-rows",
-                    )
-                ],
-                heading=self._scene_heading(),
-                config=ConfirmModalConfig(
-                    modal_title="Sync Bones", labels=("Decline", "Accept")
-                ),
-            )
-        )
-        if accepted:
-            self._write_bones(parents)
 
     @on(Button.Pressed, ".delete-role")
     def _on_delete_role(self, event: Button.Pressed) -> None:
@@ -529,7 +426,7 @@ class SpecScreen(Layout):
 
     @work(exclusive=True, group="add-meshes")
     async def _add_meshes(self, role: str) -> None:
-        meshes = self._from_scene(self._scene_meshes)
+        meshes = self._from_scene(self.scene_meshes)
         if meshes is None:
             return
         spec = self._load()
@@ -651,41 +548,8 @@ class SpecScreen(Layout):
         table.clear()
         table.add_rows(self._mesh_rows(spec.mesh_roles.get(role, [])))
 
-    def _sync_plan(
-        self,
-    ) -> tuple[dict[str, str], list[parenting.BoneChange]] | None:
-        """The scene armature's bone → parent map and its changes to the spec, or
-        `None` (after a notice) when there is nothing to sync."""
-        armatures = self._from_scene(self._scene_armatures)
-        if armatures is None:
-            return None
-        spec = self._load()
-        if spec is None:
-            return None
-        name = spec.armature.object_name
-        if not name:
-            self.notify("Set an armature name before syncing bones.", severity="error")
-            return None
-        found = next((a for a in armatures if a.name == name), None)
-        if found is None:
-            self.notify(
-                f"The open Blender file has no armature named [b $primary]{escape(name)}[/].",
-                severity="error",
-            )
-            return None
-        parents = {b.name: b.parent or parenting.NO_PARENT for b in found.bones}
-        changes = parenting.changes(spec.armature.required_bones, parents)
-        if not changes:
-            self.notify(
-                "Required Bones setup matches the current scene armature configuration"
-                f" for [b $primary]{escape(name)}[/]! No changes made."
-            )
-            return None
-        return parents, changes
-
     def _from_scene(self, data: SceneItems | None) -> SceneItems | None:
-        """Pass `_scene_armatures` or `_scene_meshes`. `None` (after a notice) when
-        the bridge is down or Blender is busy."""
+        """`None` after a notice when the bridge is down or Blender is busy."""
         if not self.bridge_connected:
             self.notify(
                 f"Blender must be running with the {MODEL_META_BRIDGE} addon installed",
@@ -702,50 +566,10 @@ class SpecScreen(Layout):
             LabeledField(label="Spec", val=f"[$primary]{escape(self.path.stem)}[/]"),
         ]
 
-    def _write_bones(self, parents: dict[str, str]) -> None:
-        try:
-            store.replace_required_bones(self.path, parenting.from_parents(parents))
-        except (OSError, ValueError) as error:
-            self.notify(f"Could not sync bones: {error}", severity="error")
-            return
-        self._refresh_bones()
-        self.notify("Required Bones synced.")
-
-    def _refresh_bones(self) -> None:
-        try:
-            self.query_one("#required-bones", SplitRowOptionList).set_entries(
-                self._bone_entries(self._load())
-            )
-        except NoMatches:
-            pass
-
     def _open_file_name(self) -> str:
         if self.open_file is None:
             return "[$warning]Unsaved file[/]"
         return f"[$secondary]{escape(Path(self.open_file).name)}[/]"
-
-    @staticmethod
-    def _diff(change: parenting.BoneChange) -> Diff:
-        if change.parent == parenting.NO_PARENT:
-            return Diff(change.added, change.bone, "none", "$text-muted")
-        return Diff(change.added, change.bone, change.parent)
-
-    @staticmethod
-    def _bone_entries(spec: Spec | None) -> list[ListOption]:
-        if spec is None:
-            return []
-        if not spec.armature.object_name:
-            return [
-                ListOption("No armature set", "no-armature", label_style="b $error")
-            ]
-        return [
-            ListOption(bone, bone, parent)
-            if parent != parenting.NO_PARENT
-            else ListOption(bone, bone, "none", "$text-muted")
-            for bone, parent in parenting.parent_of(
-                spec.armature.required_bones
-            ).items()
-        ]
 
     def _load(self) -> Spec | None:
         try:

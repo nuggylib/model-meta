@@ -86,7 +86,7 @@ in the screen that owns it.
   `↑↓/jk Move` in the footer. `readonly` (a reactive, also a constructor
   arg) makes it unfocusable (blurring it if focused) and ignores clicks, but
   keeps mouse-wheel scrolling, which `disabled` would block. Used by `OptionListContainer`, one per tab, and
-  by `SpecScreen`'s `#required-bones`. Given no tabs, `OptionListContainer`
+  by `ArmatureSection`'s `#required-bones`. Given no tabs, `OptionListContainer`
   shows one `+` tab. When its config sets `empty_text`, that tab holds one
   `readonly` row of it in `$secondary`. `.text-center` centers the row,
   because an option's text follows its list's `text-align`, and `.muted`
@@ -98,7 +98,7 @@ in the screen that owns it.
   `detail_style` (default `$secondary`), on `$success-muted`. A removal is
   `- label` in bold `$error` with its detail always in `$text-muted`, on
   `$error-muted`. Option ids are `+label` / `-label`, so a bone can be both.
-  Used in `SpecScreen`'s Sync Bones `ConfirmModal`.
+  Used in `ArmatureSection`'s Sync Bones `ConfirmModal`.
 - `pick_list.py` — `PickList(SplitRowOptionList)`, a multi-pick list built
   from `Pick(label, locked, detail)` entries; each label is its row's value,
   so labels must be unique. Selecting a row (`enter` or a click) toggles it,

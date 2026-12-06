@@ -81,16 +81,17 @@ in the app (analogous to a route in a web app).
 - `spec_screen.py` — `SpecScreen(path, models_dir)`, a `Layout` page for one
   spec, pushed by `enter` on a row of the dashboard's `#specs-list`, with
   that tab's models directory (the spec's namespace). Not in `SCREENS`.
-  Titled `Spec > <stem>`. The body is `EditableField`s (so far
-  `#armature-name`, under Armature Configuration), read once via `Spec.load`
-  in `compose_body`. Below it, under a Required Bones `SubSectionHeading`, a
-  `#required-bones` `SplitRowOptionList` lists every `required_bones` bone in
-  file order with its parent on the right, or `(none)` in `$text-muted` for a
-  root. With a blank armature name it's one bold `$error` `No armature set`
-  row instead. It's rebuilt after each save and sync. `.max-five-rows` caps it
-  at five rows, and more rows scroll. It is
-  `readonly` outside edit mode, and `watch_editing` flips it with the fields.
-  Selecting a bone does nothing yet. Each root category (Armature
+  Titled `Spec > <stem>`. `compose_body` reads the spec once via `Spec.load`
+  and hands each section its part. **Armature Configuration:** an
+  `ArmatureSection` (`../widgets/spec_screen/`), bound to `editing`,
+  `bridge_connected`, `open_file` and `scene_armatures`. It holds the
+  `#armature-name` `EditableField`, then, under a Required Bones
+  `SubSectionHeading`, a `#required-bones` `SplitRowOptionList` listing every
+  `required_bones` bone in file order with its parent on the right, or
+  `(none)` in `$text-muted` for a root. With a blank armature name it's one
+  bold `$error` `No armature set` row instead. It's rebuilt after each save
+  and sync. `.max-five-rows` caps it at five rows, and more rows scroll. It is
+  `readonly` outside edit mode. Selecting a bone does nothing yet. Each root category (Armature
   Configuration, Mesh Roles, Materials, Modifiers) starts with a
   `SectionDescription`. **Mesh Roles:** after Sync Bones, an
   `#add-role` `ButtonInput` (enabled only in edit mode), then `#mesh-roles` with one `_role_group` per
@@ -130,7 +131,10 @@ in the app (analogous to a route in a web app).
   (`_role_heading`). On Save, it swaps the modal's `edited` entry in for the
   one with the original name, through `store.update_mesh_role`. A mesh gone
   from the file, or a rename onto another mesh in the role, is a
-  `ValueError` and an error toast. Then it refreshes that table. **Sync Bones:** under the list, a
+  `ValueError` and an error toast. Then it refreshes that table. The Mesh
+  Roles workers use the screen's `_from_scene`, `_scene_heading` and
+  `_open_file_name`, which duplicate `SceneSection`'s.
+  **Sync Bones** (`ArmatureSection`): under the list, a
   `#sync-bones` `DescribedButton` (a `secondary` button, enabled only in
   edit mode) runs the
   `@work(exclusive=True, group="sync-bones")` worker. Each check that fails
@@ -194,13 +198,13 @@ in the app (analogous to a route in a web app).
   every field and focuses the first. Each field's `EditsChanged` recomputes
   `has_edits` (any field or modifier list has edits), and `check_action` shows `ctrl+s`
   (**Save**) only while editing with edits. Not `s`, which a focused Input
-  takes as text. Save refuses if any edited field is invalid, then writes
-  each edited field's trimmed value through its `_writers` entry (keyed by
-  field id), `mark_saved`s it, and stays in edit mode. A `.role-name` field
-  instead renames the role its `saved_value` names: the new name gets Add
-  Role's checks against the other roles, `store.update_mesh_role` writes it,
-  and the role's group is rebuilt in place (a mounted table's id can't
-  change). Then each `SpecSection` saves in page order. The first failure is
+  takes as text. Save refuses if any edited field is invalid, then stays in
+  edit mode. Each edited `.role-name` field renames the role its
+  `saved_value` names: the new name gets Add Role's checks against the other
+  roles, `store.update_mesh_role` writes it, and the role's group is rebuilt
+  in place (a mounted table's id can't change). Then each `SpecSection`
+  saves in page order: `ArmatureSection` writes a trimmed `#armature-name`
+  through `store.update_armature` and `mark_saved`s it. The first failure is
   an error toast and stops the save. `ctrl+e` (**Stop editing**,
   shown only while editing; not `e`, which a focused Input takes as text)
   leaves edit mode, as does `escape` while editing; `escape` outside edit mode
@@ -219,8 +223,9 @@ in the app (analogous to a route in a web app).
   (an empty plan: only the mesh list) in one `asyncio.TaskGroup`, each
   through `_follow(messages, keep)`. Each `OpenFile` sets `bridge_connected`
   and `open_file` and clears that subscription's data only. `Armatures`
-  sets `_scene_armatures` (`None` while busy) for Sync Bones, and each
-  `MeshReport` sets `_scene_meshes` for Add meshes. `_from_scene(data)`
+  sets the `scene_armatures` reactive (`None` while busy) for Sync Bones,
+  and each `MeshReport` sets `scene_meshes` for Add meshes. They're
+  reactives so sections can `data_bind` them. `_from_scene(data)`
   gives either one, or `None` after the down/busy toast. It shows the path in `$secondary`, not
   `$primary`: `$primary` marks a direct link, and this is only the file Blender
   has open now, not the spec's own model (spec creation can build from
