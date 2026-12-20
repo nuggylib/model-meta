@@ -63,3 +63,107 @@ seem to be congnizant of people's time.
             * Each primitive has ONE MATERIAL
                 * BUT materials can contain multipe textures and use Physically
                   Based Rendering (PBR)
+
+## [Geometry](https://github.com/KhronosGroup/3DC-Asset-Creation/blob/main/asset-creation-guidelines/full-version/sec02_Geometry/Geometry.md)
+
+> This is a stubbed article section. I've pulled this information from their WIP
+> Google doc linked at the bottom of the stubbed docs.
+
+* Coordinate System
+    * Always position models upright and facing forward
+    * glTF and USDz use the **right-handed coordinate system**
+        * `+Y` is up
+        * `+Z` is front
+        * Positive rotation is counterclockwise
+    * Normal vector coordinates for glTF and USDz use the **OpenGL conventions**
+        * `+X` is right
+        * `+Y` is up
+        * `+Z` points toward the viewer
+        * glTF supports mikktspace tangent space for normal maps
+* Scale
+    * ALWAYS MATCH THE REAL SIZE OF THE ITEM; consumers of the model expect it
+    * In glTF, **1 unit = 1 meter**; in USDz this is controlled by
+      `metersPerUnit` metadata control
+        * Khronos recommends setting `metersPerUnit` to `1` manually (it
+          defaults to `0.01` (centimeters)
+        * **NOTE: You may get a loss in accuracy when displaying the object in
+          other dimensions, such as inches**
+            * This is due to certain compression settings like quantization
+            * Check that the application handles display of these units
+              correctly
+* Origin Location
+    * IN GENERAL, bottom-center of the object should be positioned at
+    `[0,0,0]` (origin)
+        * There are exceptions; it depends on the object in question being
+          modeled
+        * For example, something like a cieling-mounted lamp should have its
+          TOP-center face centered on `[0,0,0]`, with the rest of the object
+          below it
+        * The point is to model the object how it should be represented in the
+          real-world (which will always be somewhat subjective based on the
+          modeler, but general rules apply)
+            * A modeler making a car that's BELOW the origin is most-likely
+              incorrect; cars are never "below the ground" (barring any weird
+              game mechanics)
+* Triangles vs Quads vs Ngons
+    * **glTF stores its data as triangles so it can be used directly by the GPU
+      without needing to slice quads or N-gons at runtime**
+        * They do this because 3D graphics perform real-time rasterization
+            * Uses info from the material to determine the color of every
+              on-screen pixel
+            * This process relies on faces defined by 3 vertices - *triangles*
+        * GPUs are designed to render these triangles quickly
+    * This is actually answering a long-running debate *from the perspective of
+      Khronos and the glTF standard*
+        * Definitively, TRIANGLES ARE BETTER THAN QUADS
+        * Cheeky little but: use quads when modeling, then apply a triangulate
+          modifier
+            * It's significantly easier to model using quads since you can
+              predict and control edge loops much more easily than you can with
+              triangles
+            * **glTF only stores triangles**
+                * This means your mesh may already have unexpected artifacting
+                  on export that you didn't see in your DCC (the slicing seems
+                  to happen on export/conversion to glTF)
+                * Exporting to glTF from Blender does NOT triangulate the
+                  original mesh(es); if glTF only stores triangles, it must do
+                  so automatically on export via the addon  
+    * They make some note about co-planar faces being an issue for slicing
+        * The GPU cant tell which face belongs to which, so it will often mess
+          up co-planar faces
+        * This note makes me think there are legitimate reasons for having
+          coplanar faces (and that they need to be triangulated before
+          exporting)
+            * What's weird about it is that I've always read that co-planar
+              faces indicate a flaw in your mesh - I thought they should simply
+              not be allowed, but this may be incorrect
+    * Triangulating is important for normal maps
+        * When using a normal map to bake detail from a high poly model to a low
+          poly one, then you MUST triangulate BEFORE BAKING
+            * **This prevents shading errors**, which can occur if a quad or
+              n-gon is sliced differently than you expect
+            * **Baked noral maps rely on consistent triangulation for seamless
+              shading**
+                * Does not apply to tiled normal maps
+* Vertex Normals
+    * Vertices in glTF are stored using single-indexing, which limits them to
+      one kind of "attribute" each (e.g., `uv coordinate`, `normal`, `material`,
+      etc.)
+        * This is different from the native file types from DCCs which often
+          support multi-indexing
+        * Vertices are split as-needed when exported from a DCC
+            * This DOES increase the vertex count of the model when loaded into
+              the GPU
+* Mesh Instancing
+* Triangle Count and Complexity
+
+## TO DO
+
+These are action items for `model-meta`:
+
+1. [ ] Ensure model is triangulated before baking textures
+    * [ ] Require a triangulated copy that will be used for export (so you don't
+      complicate further edits after exporting)
+    * [ ] Exclude tiled normal maps
+2. [ ] Confirm if the glTF Blender addon is what's responsible for triangulating
+   the mesh faces
