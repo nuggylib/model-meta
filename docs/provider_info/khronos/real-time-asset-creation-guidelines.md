@@ -155,7 +155,269 @@ seem to be congnizant of people's time.
             * This DOES increase the vertex count of the model when loaded into
               the GPU
 * Mesh Instancing
+    * Use instances of the same mesh when you have models with repeating parts
+        * For example vehicle wheels - just use one instanced copy for all
+          wheels
+    * Vertices of an instanced mesh only need to be stored once in the file
+        * Each copy can track the transforms needed to place them in unique
+          positions
+        * This only works if things like wheels are **shipped with** the model -
+          if you have a modular parts system, you'd simply export a single wheel
+          object and then use instances of it within the game engine
+        * **Each instance does not necessarily need to have the same material**
+            * HOWEVER, if they do, the extension `EXT_mesh_gpu_instancing`
+              allows for a **single draw call** (improves performance)
+        * Ambient occlusion is a tough one - make sure to position the meshes in
+          such a way that the lighting makes sense
+            * For example, the shadows in the wheel wells and over the ground -
+              if there was a fifth spare wheel on the back, it would look odd if
+              it used the same ambient occlusion map
+        * If things are animated, it might be better to not back ambient
+          occlusion
 * Triangle Count and Complexity
+    * They no longer recommended target face counts and instead recommend using
+      their [Khronos Asset Auditor](https://www.khronos.org/gltf/gltf-asset-auditor/)
+        * This is a web-based version of an open-source tool
+    * You should have a high poly representation to capture as much detail as
+      possible
+        * There are some automation tools, but it's better to bake surface
+          details on to normal maps
+        * An exception to the high-poly rule: if you know your mesh will only
+          ever be looked at from far away, there is no point for a high poly
+          model
+
+## [UV Coordinates](https://docs.google.com/document/d/1EttaYOomLhp7K0g0KIPNiRH7l23hNf6BuNXEQqWw54o/edit?tab=t.93vyt9ce73dr#heading=h.puz4klkdcsyy)
+
+* UV vs XYZ
+    * UV coordinate system is a 2D location on an image texture that corresponds
+      to a 3D point on the triangles of the model
+    * If a material uses one or more textures, the rasterizer needs to know what
+      pixel to paint on the screen - **it uses the UV map to do this**
+    * The WIP document does not go into detail about XYZ, but XYZ is just the 3D
+      space that the model exists in
+        * In my experiences, UV islands correspond to sets of faces on a model -
+          **use logical seams (such as door panel edges)**
+* Multiple Maps
+    * glTF supports more than one set of UV coordinates
+        * Use this for different textures
+        * One common example is to have a texture that may tile (like fabric
+          covering a couch) and another set that does not repeat and map an
+          ambient occlusion texture uniquely across the model
+    * I've exluded information about USDz as it's not relevant to `model-meta`
+        * This will change if I ever want to package models for commercial use -
+          buyers expect both glTF and USDz models
+        * If you do need to support both **you are limited to one UV map** (USDz
+          only supports one UV map) - you CAN still do multiple on the glTF
+          model, but it would mean that the glTF model differs from the USDz
+          model
+* UV Island Margins and MIP Mapping
+    * **UV Island** - *groups of connected triangles*
+    * **If two islands are directly touching each other, pixels at the edge may
+      bleed over from one island to the next**
+        * Much more pronounced of an issue when the resolution of a texture is
+          automatically reduced with distance (called MIP Mapping)
+    * Best practices
+        * Use contiguous UV elements as much as possible
+        * Minimize small UV shells
+        * Reduce visible texture stretching/warping
+        * Place UV seams where natural breaks in the model occur (door edges,
+          clothing seams, etc.)
+            * If not possible, place the seam in a hard-to-see spot of the
+              mesh
+    * **Island spacing advice**
+        * Gaps between islands should be far enough apart that scaling the
+          texture down to 512x512 still leaves a gap
+* Atlasing
+    * FOR NON-REPEATING, UNIQUE TEXTURES...
+        * All of the UV coordinates should be between 0 and 1
+        * Crucial for ambient occlusion so that baked lighting is unique and not
+          repeated
+    * **Atlased textures have less texel density than tiling**
+        * Becuause of this *they can look like lower-resolution models*
+        * DESPITE THIS, Khronos still recommends using atlased textures which
+          greatly-increases the realism of most products
+        * I am not sure if this is as useful for Godot, which notes that using
+          atlases can be used to decrease the amount of texture change.
+            * [Source](https://docs.godotengine.org/en/stable/tutorials/performance/gpu_optimization.html#reuse-shaders-and-materials)
+        * UV Atlas layouts should have all UVs positioned in a 0-1 space
+            * AVOID overlapping
+            * MINIMZE wasted empty areas
+            * Ensure enough space between UV Islands
+* Tiling (repeating)
+    * UV values that are ABOVE 1 or BELOW 0 will loop around the texture
+    * Very useful for base materials (such as cloth or carbon fiber)
+    * Allows for lower resolution tiles that work together to make something
+      that looks much higher resolution
+    * **Downsides**
+        * Can be a bit eye-catching (in a negative, distracting way)
+        * Typically doesn't work for ambient occlusion
+    * Always author tiled textures to be **SEAMLESS**
+        * Otherwise, you can easily see the edges of the tiles and it looks bad
+        * Also, beware of patterns that repeat unintentionally (which is often
+          only apparent after seeing the texture in a tiled setting)
+    * Ensure the size of texturs match the real-world texel-size
+* Overlapping UVs
+    * Avoid overlapping UVs *in general*; there are some exceptions
+        * Overlapping can be used if the result will look the same (can be
+          useful for things like a company logo or decal that should be repeated
+          in multiple parts of the model)
+        * The exception likely does NOT apply if you need ambient occlusion
+          (since you'll need to re-bake depending on how the lighting should be
+          oriented for the AO bake)
+* Texel Density
+    * Make sure you give enough texel density to things that should be higher
+      resolution (like logos)
+    * Texel density is measured in 1D (px/m) or 2D (px/m^2)
+        * 1D easier to visualize
+
+## [Materials](https://docs.google.com/document/d/1EttaYOomLhp7K0g0KIPNiRH7l23hNf6BuNXEQqWw54o/edit?tab=t.93vyt9ce73dr#heading=h.4uynjehvnraj)
+
+**The TL;DR:**
+
+* Use the PBR metallic-roughness flow
+* Keep *transparent* materials separate from *opaque*
+* Beware glTF and USDz support different material features
+
+Main section Notes:
+
+* PBR Materials
+    * Both glTF and USDZ use Physically-Based Rendering (PBR)
+    * They differ in the *material models* they use
+        * glTF uses the [glTF PBR](https://www.khronos.org/gltf/pbr) material model
+        * USDZ uses the [USDPreviewSurface](https://openusd.org/release/spec_usdpreviewsurface.html) material model
+    * PBR materials are easy to understand and enable a wide range of surface
+      types
+        * They also minimize file size and use less memory when rendering
+* PBR - Metallic Roughness workflow
+    * This workflow (as Khronos refers to it) **stores reflection information as
+      three main variables**:
+        * **Base Color** - *controls what colors are reflected*
+        * **Metallic** - *controls whether a surface is metal or not*
+        * **Roughness** - *controls how rough or glossy the surface is*
+    * Biggest **benefit** is that it requires less textures than the Specular-Glossy
+      workflow
+        * Reduces download size
+        * Conserves memory during rendering
+    * Biggest **drawback** is that the metalness texture can cause fringing in
+      the transition zones between full-metal and zero-metal areas
+        * [Chromatic aberration (a.k.a. "fringing")](https://en.wikipedia.org/wiki/Chromatic_aberration)
+* PBR - Specular-Glossy workflow
+    * **Deprecated workflow in glTF; favor the Metallic-Roughness workflow
+      instead**
+    * This is **not a recommended workflow**; it requires an additional Specular
+      texture with an alpha channel for the Glossiness
+        * This can increase file size and memory use
+    * Biggest **benefit** is the ability to create surfaces that are NOT
+      metallic but may need a colored specular (such as silk or velvet)
+        * This CAN be done in the Metallic-Roughness workflow, but it does
+          require an additional specular ingredient
+    * Another **benefit** is that this workflow avoids the fringing issue that
+      the Metallic-Roughness workflow is sometimes susceptible to
+* Single Textures in PBR Materials
+    * In DCC applications, you can often compose complex textures with a visual
+      programming node system
+        * You **MUST** bake these down to simplified bitmap textures to deploy
+          them (glTF models exported to Godot with unsupported textures will
+          still export, but they won't look correct)
+    * HOWEVER, **it is better to do as much as you can with the PBR Materials
+      before you bake to texture maps**
+        * PBR Materials **result in smaller model files** (when compared to the
+          same textures baked to bitmap textures
+* Channel Packing in Textures
+    * Some PBR textures use **channel-packing** to store multiple textures in
+      one bitmap file
+    * Helps redue file size
+    * Allows multiple textures to reuse the same space in memory during
+      rendering
+    * For example Base Color uses the red/green/blue channels for color
+      information
+        * Can optionally include an alpha channel for transparency information
+    * ORM stores an Ambient Occlusion texture in the red channel, Roughness in
+      the green, and Metallic in the blue
+* Emissive or Unlit
+    * Emissive mimics how parts of a surface can emit lighting (like the glow of
+      a cell phone screen)
+    * glTF offers an extension to allow emissive strength beyond 100% -
+      renderers can then use this to enable a glow effect
+    * **Unlit is a special material workflow in glTF**
+        * Disables all lighting calculations for surfaces
+        * Uses color values from the Base Color
+        * Can be useful for interface graphics, or special effect animations
+        * Unlit is not available in USDZ
+* Alpha Transparency
+    * Alpha can be used to control the visibility of a surface
+    * Two modes are available in glTF: `alphaMode:Mask` and `alphaMode:Blend`
+        * **Mask** - *creates on/off coverage and is commonly used to simulate
+          geometry such as tree leaves or wire fencing*
+        * **Blend** - *offers soft gradiations of visiblity such as with fur or
+          smoke*
+    * Alpha is used for refractive surfaces such as water or glass simply
+      because there is often no other alternative
+        * **It is not meant for this and will struggle; it cannot preserve
+          full-strength reflections, nor can it bend light via refraction, nor
+          tint refractions as with colored glass**
+        * Some real-time renderers attempt to create glass-like effects by
+          forcing full-strength reflections on top of materials with
+          zero-strength alpha
+* Transmission for Glass
+    * For more accurate representation of refractive and reflective materials in
+      real-time renderers, glTF can use the **Transmission** and **Volume**
+      extensions
+* Optimizing Transparency
+    * Real-time rendering of transparency is difficult - it can impact
+      performance
+        * Game engines often showcase features that can still do it - for
+          example, I've seen many water **shaders** (which are specific to Godot
+          and NOT part of glTF) that accomplish realistic water effects
+    * **Always have semi-transparent parts use separate materials from opaque
+      parts**
+        * Can improve real-time rendering performance
+    * Transparency can also cause rendering errors when multiple transparent
+      surfaces overlap
+* glTF Material Extensions
+    * glTF offers a number of material and texture features which extend the
+      core [glTF PBR material model](https://www.khronos.org/gltf/pbr)
+    * The glTF core material has:
+        * Base Color
+        * Alpha
+        * Vertex Color
+        * Ambient Occlusion
+        * Roughness
+        * Metallic
+        * Normal
+        * Emissive
+        * uv0, uv1
+    * glTF Material and Texture Extensions:
+        * [KHR_materials_anisotropy](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_anisotropy/README.md)
+        * [KHR_materials_clearcoat](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_clearcoat/README.md)
+        * [KHR_materials_dispersion](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_dispersion/README.md)
+        * [KHR_materials_emissive_strength](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_emissive_strength/README.md)
+        * [KHR_materials_ior](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_ior/README.md)
+        * [KHR_materials_iridescence](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_iridescence/README.md)
+        * [KHR_materials_sheen](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_sheen/README.md)
+        * [KHR_materials_specular](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_specular/README.md)
+        * [KHR_materials_transmission](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_transmission/README.md)
+        * [KHR_materials_unlit](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_unlit/README.md)
+        * [KHR_materials_variants](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_variants/README.md)
+        * [KHR_materials_volume](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_volume/README.md)
+        * [KHR_texture_basisu](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_texture_basisu/README.md)
+        * [KHR_texture_transform](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_texture_transform/README.md)
+        * [EXT_texture_webp](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Vendor/EXT_texture_webp/README.md)
+    * There are USDZ extensions as well, but since Godot does not use this
+      format, I am not noting them here
+    * There is also comparison information betwen glTF and USDZ, which I am also
+      excluding for the same reason; Godot does not support USDZ
+* Texture Coordinates
+    * glTF (and USDZ) texture coordinates allow up to two UV channels to be used
+    * Though it's not relevant for `model-meta`, glTF and USDZ use different UV
+      origins
+        * **The glTF origin is in the upper left corner**
+        * USDZ origin is in the bottom left
+        * Most conversion systems handle this change easily
+            * However, if a texture specifies transforms to the UVs, the
+              conversion gets complicated
+    * It's best to avoid rotation for textures UNLESS the texture contains
+      random-looking data where misalignment may not be noticed
 
 ## TO DO
 
@@ -165,5 +427,7 @@ These are action items for `model-meta`:
     * [ ] Require a triangulated copy that will be used for export (so you don't
       complicate further edits after exporting)
     * [ ] Exclude tiled normal maps
-2. [ ] Confirm if the glTF Blender addon is what's responsible for triangulating
-   the mesh faces
+2. [ ] Implement the [gltf-asset-auditor](https://github.com/KhronosGroup/gltf-asset-auditor)
+    * This is from Khronos - use it to help evaluate the exported models
+3. [ ] Check what glTF extensions Blender has already built in and if there are
+   more that need to be enabled
