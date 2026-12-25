@@ -300,7 +300,11 @@ Main section Notes:
         * Conserves memory during rendering
     * Biggest **drawback** is that the metalness texture can cause fringing in
       the transition zones between full-metal and zero-metal areas
-        * [Chromatic aberration (a.k.a. "fringing")](https://en.wikipedia.org/wiki/Chromatic_aberration)
+        * Fringing is a thin, wrongly colored outline where metal meets
+          non-metal in a texture
+        * [This section](https://github.com/KhronosGroup/3DC-Asset-Creation/blob/main/asset-creation-guidelines-1.0/full-version/sec05_MaterialsAndTextures/MaterialsAndTextures.md#pbr-specular-glossiness) has an example of the issue (see image footnotes)
+        * It's more noticeable at lower resolutions
+        * Best way to minimize the issue is to ensure good UV Texel density
 * PBR - Specular-Glossy workflow
     * **Deprecated workflow in glTF; favor the Metallic-Roughness workflow
       instead**
@@ -419,7 +423,128 @@ Main section Notes:
     * It's best to avoid rotation for textures UNLESS the texture contains
       random-looking data where misalignment may not be noticed
 
-## TO DO
+## [Textures and Shaders](https://docs.google.com/document/d/1EttaYOomLhp7K0g0KIPNiRH7l23hNf6BuNXEQqWw54o/edit?tab=t.93vyt9ce73dr#heading=h.5q9ni0drcju3)
+
+* **Textures** - *2D images files crucial for defining a material's appearance
+  and enhancing a model's photorealism*
+* **Shaders** - *Combination of 2D texture images that determine how objects
+  respond to light, color, and texture; they're crucial for creating both
+  realistic or visual effects*
+* Khronos recommends using 2D image textures **to the power of 2** - for
+  example:
+    * 16, 32, 64, 128, 256, 512, 1024, 2048, 4096
+    * It IS permissible to have non-square texture files; e.g., 256x512
+    * The "power of 2" rule is primarily for compatibility with older systems
+      that may not support non-power-of-2 texture images
+* **Base Color** (a.k.a. "Albedo" or "Diffuse")
+    * Base color is a **foundational aspect of a material**
+        * Everything else is layered on top of it
+* **Alpha Coverage**
+    * Controls the visibiliy of a material
+    * Two modes available:
+        * *alphaMode:Mask* and *alphaMode:Blend*
+        * *Mask* for things like tree leaves; "sharp edges"
+        * *Blend* for things with soft gradiations; things like fur or smoke
+* **Metallic**
+    * Like Base Color, it is a **foundational aspect of a material**
+    * Controls how the surface reflects light - from a "raw metal" surface to a
+      non-metallic (dielectric) surface
+* **Roughness**
+    * Like Base Color and Metallic, Roughness is a **foundational aspect of a
+      material**
+    * Defines the micro-bumps; effectively controls how blurry or sharp
+      reflections should be
+* **Ambient Occlusion**
+    * Used to simulate soft shadows
+        * For example, model intersections or crevices (like the spaces between
+          cobblestones)
+* **Emission**
+    * Controls the color and intensity of light being emitted by a material
+    * `KHR_materials_emissive_strength` extension adds strength scalar factor to
+      enable the upper limit of emissive strength to be increased
+        * This extension can also act as a hint to renderers to enable bloom
+          post-processing effects
+    * *Emission does not typically cast light onto other surfaces; they are not
+      a light source*
+* **Normal**
+    * Used for macro-scale bumpiness; things like grooves, pits, fibers, etc.
+    * Can also be used to bake curvature from a higher-resolution model (for
+      example, Mario 64 where Mario's body appears rounded, despite being a
+      rather boxy base mesh)
+* Texture file formats can be `PNG`, `jpg`, `ktx2`, or `webp`
+
+## [Lighting](https://docs.google.com/document/d/1EttaYOomLhp7K0g0KIPNiRH7l23hNf6BuNXEQqWw54o/edit?tab=t.93vyt9ce73dr#heading=h.dsoa8kow9ruf)
+
+> This section appears to be one of the more underdeveloped sections from the
+> work-in-progress Google doc. They mostly just have a copied-and-pasted body of
+> text from the 2020 version of the guidelines.
+
+* Common lighting techniques:
+    * **Image-Based Lighting (IBL)**
+        * Uses a panoramic image used for both specular reflections (glossy
+          surfaces) and soft diffuse lighting (rough surfaces)
+        * [HDRIs are IBL sources](https://www.danthree.studio/en/glossary/hdri-image-based-lighting)
+        * They can be created from panoramic, high-dynamic range photography or
+          rendered from a computer graphics scene
+            * NOTE: The Khronos sample glTF viewer can use IBL
+    * **Emissive lighting**
+        * Used to make "glowing" surfaces, but DOES NOT typically cast light
+          onto other surfaces
+        * Emissive maps can be a texture or just a solid color value
+
+### Crucial rules for exporting assets with lighting
+
+Lighting setups have very specific export conditions. Some things won't work
+when exported, or won't look as expected. These guidelines help avoid that
+problem:
+
+* **Do not export ANY lighting, including dynamic lighting** (e.g., Direct,
+  Spot, or Point Lights)
+    * Lighting belongs to the scene, not the exported asset
+    * To help clarify, the model dictates how it responds to light, but the
+      viewer application (Blender, Godot, etc.) dictates the lighting itself
+        * If lighting is baked in to a model, the viewer would have a
+          self-illumated resource that it does not control (which is bad for
+          production exports)
+* **Do not bake lighting or shadows into your model**
+    * Baked lighting/shadows cannot respond to dynamic motions
+    * Emissive lighting is fine, however - things like the glow of LED screens
+      or battery level indicators CAN be baked
+* **Use an HDRI for your scene lighting when authoring (and NOT a single ambient
+  light source)**
+    * HDRIs offer natural lighting settings ensuring consistency between your
+      models, materials and textures
+
+## [Animation](https://docs.google.com/document/d/1EttaYOomLhp7K0g0KIPNiRH7l23hNf6BuNXEQqWw54o/edit?tab=t.93vyt9ce73dr#heading=h.8aivpzg33re)
+
+> Khronos' guide is very detailed on this subject, but also prefaces it with a
+> note sayingt to NOT include animations in glTF files on export since it
+> significantly increases the file size. Naturally, this DOES NOT apply to
+> model-meta, since these models are specifically meant to be animated for
+> games. With that said, there will be many static in any game; those should NOT
+> have animation data exported.
+
+* glTF can store multiple animation tracks
+    * The tracks can then be triggered by the application layer
+* [Khronos cites Blender on exporting animations](https://docs.blender.org/manual/en/latest/addons/import_export/scene_gltf2.html#animations)
+* Baking out each keyframe can significantly increase the file size
+    * If a single animation can be referenced by multiple meshes, this is OK
+        * Otherwise, it might duplicate animation data
+* It IS possible to instantiate animations in glTF - [source](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#animations)
+    * There are some caveats:
+        * glTF 2.0 only supports animating node transforms and morph target
+          weight (NOT things like material color transforms or texture
+          transforms)
+        * glTF 2.0 only stores the animation keyframes and does NOT define any
+          runtime behavior such as:
+            * Playing order
+            * Auto-start
+            * Loops
+            * Timeline mappings
+            * Etc.
+* TODO
+
+## TODO
 
 These are action items for `model-meta`:
 
