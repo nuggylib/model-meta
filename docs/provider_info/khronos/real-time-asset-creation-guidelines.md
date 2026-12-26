@@ -711,9 +711,82 @@ problem:
               JPG would result in the same quality as a 1K PNG**
                 * In other words, use PNGs for normal maps
 
+### Supplemental information
+
+Some claims were made in this section without much citation. I wanted to gain
+some clarity around the limitations stated.
+
+* [JPG image documentation](https://web.dev/learn/images/jpeg)
+    * This is linked as support for their claim about JPGs being a problem for
+      normal maps (not exact wording, but heavy implication)
+    * In these docs, it's stated that JPG images may intentionally do something
+      called **subsampling**, where a chroma layer is stored at a lower
+      resolution
+        * THIS is the problem; Normal maps contain direction data, not color -
+          changes to the colors of a normal map through the subsampling process
+          affects the input used for that UV coordinate differently than you
+          intended simply because the JPG is "optimizing" itself
+        * **Subsampling** is done as a matter of efficiency; the effect is meant
+          to not really be noticeable to the human eye; the impact it has on
+          normal maps was not (and should not be) factored in
+    * Because of subsampling, **use PNGs for normal maps**
+
 ## [Performance & Optimization](https://docs.google.com/document/d/1EttaYOomLhp7K0g0KIPNiRH7l23hNf6BuNXEQqWw54o/edit?tab=t.93vyt9ce73dr#heading=h.j0j8et77b93n)
 
-* TODO
+* Optimization is a post-process step; don't worry about optimizing when you're
+  making your source asset
+* Khronos provides some useful links:
+    * [Khronos glTF compressor](https://github.khronos.org/glTF-Compressor-Release/)
+        * Allows experimenting with texture and geometry compression in
+          real-time
+    * [glTF Report](https://gltf.report/)
+        * View info about your asset such as draw calls, mesh count, vertex
+          count, VRAM footprint, etc.
+* Polygon count
+    * There is no "law" on how many polygons your models should have; it's
+      dependent on the end usage, generally
+    * However, it's best to **only use as much geometry as is needed to achieve
+      your goal**
+    * Use Normal maps to capture small details that may be modeled in the base
+      asset
+        * Extremely powerful tool for faking fine details; things like surfaces
+          with exposed wire, nuts and bolts, vehicle body vents, etc.
+* Scene Graph Culling and Occlusion
+    * Divide models into smaller, distinct parts to benefit from **frustum
+      culling**
+        * [Docs on frustum culling](https://learnopengl.com/Guest-Articles/2021/Scene/Frustum-Culling)
+        * The concept behind ensuring elements that lie OUTSIDE of the camera
+          frustum don't get rendered
+            * Hides things that should be completely out-of-view
+        * A frustum is a portion of a solid like a cone or pyramid
+        * In gaming engines, the frustum referred to most-often is usually the
+          **camera frustum**
+    * Dividing into smaller models also allows you to benefit from **occlusion
+      culling**
+        * [Docs on occlusion culling](https://developer.nvidia.com/gpugems/gpugems/part-v-performance-and-practicalities/chapter-29-efficient-occlusion-culling)
+        * The concept behind ensuring elements that aren't visible within the
+          camera frustum don't get rendered
+            * Hides things within the camera frustum, but are behind some visual
+              obstacle from the perspective of the viewer
+    * Both frustum culling and occlusion culling work together to improve
+      overall scene performance
+        * Most useful in complex scenes
+* Mesh Instancing
+    * Reusing a single mesh in multiple nodes is more efficient than duplicating
+      mesh geometry for each node
+        * Reduces file size since the mesh data is stored only once
+        * Also improves performance since the mesh data is rendered only once
+    * **Using mesh instancing has implications on how the mesh can be animated;
+      see the Animation section above for more information**
+* Texture optimization
+    * KTX2 and WebP are supported, but require an extension; I am focusing only
+      on PNG and JPEG
+    * JPEG
+        * Small file sizes (in its storage/compressed format)
+        * Wide compatibility
+        * Fast download
+        * Slow load time
+        * Uses a lot of memory (when unpacked so the GPU can use it)
 
 ## TODO
 
