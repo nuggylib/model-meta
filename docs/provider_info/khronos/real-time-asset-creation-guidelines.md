@@ -526,7 +526,7 @@ problem:
 
 * glTF can store multiple animation tracks
     * The tracks can then be triggered by the application layer
-* [Khronos cites Blender on exporting animations](https://docs.blender.org/manual/en/latest/addons/import_export/scene_gltf2.html#animations)
+* [Khronos cites Blender on exporting animations](https://docs.blender.org/manual/en/latest/addons/scene_gltf2.html#animations)
 * Baking out each keyframe can significantly increase the file size
     * If a single animation can be referenced by multiple meshes, this is OK
         * Otherwise, it might duplicate animation data
@@ -542,7 +542,166 @@ problem:
             * Loops
             * Timeline mappings
             * Etc.
-* TODO
+* Using scaling to animate
+    * This IS a supported transformation - it's useful for things like growth,
+      shrinking or pulsing
+    * Scaling animations are defined through **keyframes** that specify scale
+      vectors at specific timestamps
+    * **Always use uniform scaling to prevent distortion**
+        * EXCEPTION: If you *want* weird looking/distorted animations (for
+          example, in stylistic renders)
+    * **Always ensure the pivot is correct**
+        * Scaling operations are relative to the node's origin; incorrect pivot
+          placement can lead to unexpected scaling behavior
+* Keyframes
+    * Keyframes define specific values for properties like translation,
+      rotation, and scale at certain times
+    * Each [animation channel](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#reference-animation-channel) targets a node and a specific property using
+      accessors for input (timestamps) and output (values)
+    * Interpolation methods such as `STEP`, `LINEAR` or `CUBICSPLINE` determine
+      how values transition between keyframes
+        * [Interpolation method docs](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#_animation_sampler_interpolation)
+    * **Use efficient keyframing**
+        * Only keyframe the properties that actually change to reduce file size
+    * **Interpolation choice**
+        * `LINEAR` for straightforward transitions
+        * `CUBICSPLINE` for smoother, more natural transitions
+* Optimizing Animations
+    * Redundant keyframes are unnecessary and bloat file size
+    * **Resampling** - Utilize resampling with tools like `gltf-transform
+      resample` to deduplicate keyframes and optimize animation data
+        * [`gltf-transform resample` docs](https://gltf-transform.dev/modules/functions/functions/resample)
+        * Claims to be lossless in the summary (and it might effectively be),
+          but the CLI docs claims it's "nearly" lossless
+            * [Source](https://github.com/donmccurdy/glTF-Transform/blob/c5cfdeb0d57162b4d920104d2e8c203331f2810b/packages/cli/src/cli.ts#L1729-L1731)
+        * It seems the intent is to be "visually" lossless, and this
+          `--tolerance` flag can be used to tune the amount of deduplicated
+          keyframes
+    * **Precision Management** - Adjust precision of keyframe data using
+      quantization to balance quality and file size
+        * [`gltf-transform quantize` docs](https://gltf-transform.dev/modules/functions/functions/quantize)
+* Tracks
+    * In glTF, animations...
+        * Consist of multiple channels, each targeting a node's property
+        * Channels work together to collectively create the animation
+    * **Organize channels into logical groups**
+    * **Use consistent naming conventions for animations and nodes to facilitate
+      easier management and editing**
+* Ambient Occlusion and moving meshes
+    * AO is a baked shadow effect; because it's baked, it can look incorrect on
+      moving models
+        * When the AO is baked, it will NOT respond to dynamic lighting
+    * **Solutions**
+        * Use dynamic AO (meaning, DON'T bake it into the model)
+        * Tradeoff is this is more performance intensive
+    * **AO Re-baking**
+        * Re-bake AO maps for the different poses
+        * Tradeoff is you need more AO maps for a single model (and baking
+          textures is a little tedious)
+    * **AO Exclusion**
+        * Simply exclude AO maps for parts of the model that undergo many
+          transformations
+        * In general, this might be a better route for game models (excluding
+          things like cracks/crevice AO, like gaps between door panels)
+* Bones, Skinning and Morphing
+    * Advanced animations in glTF involve skeletal structures (bones), skinning
+      and morph targets
+        * **Skeleton** - object containing the bones that are individually
+          responsible for their own animations; bone movements can drive another
+          bone (or bones) to animate in response to its own movement (for
+          example, the a bone driving the first segment in a scorpion tail
+          driving the "coiling" action of the other segments)
+            * **Bones** - A skeleton contains at least one bone; each bone is
+              typically responsible for separate animations, though this is not
+              a hard requirement.
+        * **Morph Targets** - Also called the **shape keys**; they enable
+          vertex-level animations by interpolating between different mesh shapes
+            * Ideal for things like facial expressions
+        * **Weight painting** - Ensure you have the proper weights set to each
+          vertex on a skinned mesh; a weight of `1.0` is 100% deformation,
+          meaning the skinned mesh(es) will move exactly as much as the linked
+          bone will
+            * A weight of `0.5` will make the linked mesh(es) move half as much
+              as the bone
+            * Weight of `0.0` is no movement at all
+* Looping Animations
+    * Looping is typically controlled by the application or engine that plays
+      the glTF animation
+    * **Animations defined using keyframes are IMPLICITLY treated as a ONE-SHOT
+      animation, UNLESS the playback system specifies looping behavior**
+    * In other words, glTF itself does not dictate the looping behavior - you
+      have to create the animation as a one-shot animation that starts and stops
+      in the exact same pose (so it loops seamlessly later)
+        * Then, in the application/engine that views it, it will just run the
+          one-shot animation on a loop (assuming it's configured to in the
+          application/engine)
+        * This is common for things like walk animations in video games
+* Blending animations
+    * In complex scenes, you may have multiple animations (e.g., "walk", "run",
+      "idle", etc.) defined in the same file
+    * **glTF DOES NOT define blending between animations**
+    * The engines (e.g., Godot) will blend animations using one of the following
+      approaches:
+        * **Crossfading** - Smooth transition between one animation to another;
+          one animation's influence decreases as the other increases
+        * **Additive** - Blend layers for things like waving when walking
+        * **Manual** - Offers precise control over the output by directly
+          interpolating transformations
+    * Blending best practices
+        * Structure animations with clearly-descriptive names
+        * Avoid overlapping transformations (e.g., animating the same node's
+          rotation in two active clips) UNLESS deliberately blending
+        * Use a state machine to manage transitions
+
+## [Levels of Details (LOD)](https://docs.google.com/document/d/1EttaYOomLhp7K0g0KIPNiRH7l23hNf6BuNXEQqWw54o/edit?tab=t.93vyt9ce73dr#heading=h.251x536bg308)
+
+> This section appears to be entirely sourced from the 2020 version; there is a
+> snippet at the top of the section showing the cutout, but there are no other
+> notes.
+
+* LOD invovles decreasing a model's complexity as the viewer gets farther away
+    * A good example of BAD LOD implementation is Pokemon Scarlet/Violet with
+      very obvious asset "pop-in" at low levels of detail way closer to the user
+      than is normal (in my experience) - things like windmills looked terrible
+* The goals of a good LOD implementation are:
+    * Improve performance of the renders...
+    * WITHOUT compromising PERCEIVED visual fidelity of the assets
+        * Think in terms of "real world" visualizations; a beach ball up close
+          would have clear reflections, shadows and obvious depth - but a beach
+          ball 1000 yards away would look more-or-less like a mult-colored dot
+* LODs are **different from assets authored for specific publication targets**
+    * A single asset created for desktop web viewing may actually include
+      several LODs designed to be swapped out based on logic embedded in the
+      viewer
+    * **Consider the viewer application's LOD switching logic when determining
+      the number of LODs you need**
+    * In general, the most-detailed LOD is considered `LOD0`, with decreasing
+      levels of complexity referred to as `LOD1`, `LOD2`, `LOD3`, etc, with
+      `LOD3` being the lowest LOD
+
+## [Publishing Targets](https://docs.google.com/document/d/1EttaYOomLhp7K0g0KIPNiRH7l23hNf6BuNXEQqWw54o/edit?tab=t.93vyt9ce73dr#heading=h.e4s9nifksyr4)
+
+> This section assumes you could exporting to any number of viewer applications,
+> but `model-meta` will only ever advise around exporting to Godot. `model-meta`
+> can and should be built with publishing target configurations that agree with
+> Godot's best practices.
+
+* **For a Source Asset, start with the highest quality content in PBR format,
+  using high-resolution geometry and textures**
+    * This asset can be the "source of truth" that gets further
+      decimated/simplified into different targets
+        * The guidelines say "to support a variety of viewers", but
+          `model-meta`'s concern is solely exporting to Godot
+        * `model-meta` needs to be opinionated in such a way that it works with
+          the capabilities and limitations of Godot
+* Khronos provides guidelines, but they may not evenly apply for Godot:
+    * Model file size (the exported version, not the source asset) should be 5MB
+      or less, ideally
+    * Minimize draw calls by **consolidating meshes** and **using fewer
+      materials**
+    * Use 100,000 or less triangles (very subjective, but part of their
+      guidelines)
+    *
 
 ## TODO
 
