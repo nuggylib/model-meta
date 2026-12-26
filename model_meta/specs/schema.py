@@ -1,25 +1,11 @@
-"""The spec document's vocabulary and its empty skeleton.
-
-The constants here are the schema *definition* — the lists a later validator and
-the skeleton both key off. **Nothing enforces them yet**: a spec written today
-can hold any texture name or modifier identifier and no code objects.
-
-The document has four top-level sections:
-
-- `model_type` — the filename stem, repeated inside the file.
-- `armature` — the expected armature object, the bones that must exist, the
-  bone-name segment inverses (`.front` ↔ `.rear`), and a parent-pattern →
-  child-patterns map using `{n}` placeholders (see `parenting.py`).
-- `mesh_roles` — role name → `mesh_regex`, `vtx_grp`, `count`, `texture_maps`,
-  `weight`, and an optional `material_slots`.
-- `modifiers` — which modifier types are required on skinned meshes, allowed
-  anywhere, worth warning about, and outright failures.
-"""
+"""The spec document's vocabulary and its empty skeleton."""
 
 from __future__ import annotations
 
+from model_meta.specs import parenting
+
 # Godot's BaseMaterial3D.TextureParam, lowercased without the TEXTURE_ prefix.
-# A mesh role may require none, some, or all of them.
+# A material may list none, some, or all of them.
 TEXTURE_MAPS = (
     "albedo",
     "metallic",
@@ -42,47 +28,93 @@ TEXTURE_MAPS = (
     "orm",
 )
 
-# Blender modifier type identifiers, curated to what comes up in Godot-bound
-# work. Not Blender's full ~55 — that list drifts every release.
+# Every type in Blender's rna_enum_object_modifier_type_items that a mesh can
+# hold: no Grease Pencil or volume-only types.
 MODIFIERS = (
     "ARMATURE",
     "ARRAY",
     "BEVEL",
     "BOOLEAN",
+    "BUILD",
     "CAST",
+    "CLOTH",
+    "COLLISION",
+    "CORRECTIVE_SMOOTH",
+    "CURVE",
     "DATA_TRANSFER",
     "DECIMATE",
     "DISPLACE",
+    "DYNAMIC_PAINT",
     "EDGE_SPLIT",
+    "EXPLODE",
+    "FLUID",
+    "HOOK",
+    "LAPLACIANDEFORM",
+    "LAPLACIANSMOOTH",
     "LATTICE",
+    "MASK",
+    "MESH_CACHE",
+    "MESH_DEFORM",
+    "MESH_SEQUENCE_CACHE",
     "MIRROR",
     "MULTIRES",
+    "NODES",
+    "NORMAL_EDIT",
+    "OCEAN",
+    "PARTICLE_INSTANCE",
+    "PARTICLE_SYSTEM",
     "REMESH",
+    "SCREW",
     "SHRINKWRAP",
+    "SIMPLE_DEFORM",
+    "SKIN",
     "SMOOTH",
+    "SOFT_BODY",
     "SOLIDIFY",
     "SUBSURF",
+    "SURFACE",
+    "SURFACE_DEFORM",
     "TRIANGULATE",
-    "WELD",
+    "UV_PROJECT",
+    "UV_WARP",
+    "VERTEX_WEIGHT_EDIT",
+    "VERTEX_WEIGHT_MIX",
+    "VERTEX_WEIGHT_PROXIMITY",
+    "VOLUME_TO_MESH",
+    "WARP",
+    "WAVE",
     "WEIGHTED_NORMAL",
+    "WELD",
+    "WIREFRAME",
 )
+
+# Shape keys only survive glTF export with Apply Modifiers off, and then the
+# exporter drops every modifier but Armature. A dropped modifier that changes
+# the mesh makes Godot's model differ from Blender's, so it fails.
+DEFAULT_ALLOWED = ("ARMATURE", "TRIANGULATE")
+DEFAULT_WARN = ("COLLISION", "SURFACE")
+
+
+def default_modifiers() -> dict:
+    return {
+        "required": {"skinned_meshes": ["ARMATURE"]},
+        "allowed": list(DEFAULT_ALLOWED),
+        "warn": list(DEFAULT_WARN),
+        "fail": [
+            name for name in MODIFIERS if name not in {*DEFAULT_ALLOWED, *DEFAULT_WARN}
+        ],
+    }
 
 
 def skeleton(model_type: str) -> dict:
-    """A complete, empty-valued spec — valid shape from the first write."""
     return {
         "model_type": model_type,
         "armature": {
             "object_name": "",
-            "required_bones": [],
+            "required_bones": {parenting.NO_PARENT: []},
             "bone_name_inverses": {},
-            "parenting": {},
         },
         "mesh_roles": {},
-        "modifiers": {
-            "required": {"skinned_meshes": ["ARMATURE"]},
-            "allowed": [],
-            "warn": [],
-            "fail": [],
-        },
+        "materials": {},
+        "modifiers": default_modifiers(),
     }

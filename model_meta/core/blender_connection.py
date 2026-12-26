@@ -9,6 +9,9 @@ from typing import Self
 
 from model_meta.core.app_connection import AppConnection
 
+_MACOS_PATH = "/Applications/Blender.app/Contents/MacOS/Blender"
+_LINUX_PATHS = ("/usr/bin/blender", "/usr/local/bin/blender")
+
 
 class ProbeOutcome(Enum):
     OK = "ok"  # ran and identified itself as Blender
@@ -36,7 +39,7 @@ class BlenderConnection(AppConnection):
     def candidates(cls) -> list[Self]:
         """Existing installs at the platform's standard locations, best first."""
         if sys.platform == "darwin":
-            base = ["/Applications/Blender.app/Contents/MacOS/Blender"]
+            base = [_MACOS_PATH]
         elif sys.platform == "win32":
             # The version dir varies (Blender 4.5, 4.4, …) — glob real installs.
             base = [
@@ -46,7 +49,7 @@ class BlenderConnection(AppConnection):
                 )
             ]
         else:
-            base = ["/usr/bin/blender", "/usr/local/bin/blender"]
+            base = list(_LINUX_PATHS)
 
         found = [Path(p) for p in base if Path(p).exists()]
         which = shutil.which("blender")
@@ -55,6 +58,21 @@ class BlenderConnection(AppConnection):
 
         # `which` may repeat a base path; dict keys keep the first occurrence.
         return [cls(path) for path in dict.fromkeys(found)]
+
+    @classmethod
+    def default_path(cls) -> str:
+        """The best detected install, else the platform's standard path.
+
+        Blank on Windows when nothing is detected: its install folder varies.
+        """
+        found = cls.candidates()
+        if found:
+            return str(found[0].path)
+        if sys.platform == "darwin":
+            return _MACOS_PATH
+        if sys.platform == "win32":
+            return ""
+        return _LINUX_PATHS[0]
 
     def _accepts(self, path: Path) -> bool:
         if sys.platform == "win32":  # no POSIX exec bit

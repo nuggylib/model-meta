@@ -125,12 +125,11 @@ def test_load_corrupt_on_unknown_schema_version(tmp_path, version):
 @pytest.mark.parametrize(
     "directories",
     [
-        "[]",  # empty — a config with zero model dirs is meaningless
         '"/y"',  # not a list
         "[1, 2]",  # non-string entries
         '["/y", 7]',  # one bad entry poisons the list
     ],
-    ids=["empty", "not-a-list", "non-strings", "mixed"],
+    ids=["not-a-list", "non-strings", "mixed"],
 )
 def test_load_corrupt_on_bad_v2_directories(tmp_path, directories):
     cfg = tmp_path / "config.toml"

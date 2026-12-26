@@ -1,14 +1,4 @@
-"""Load and save the config file.
-
-``load`` never raises into the caller: it maps every failure to a state so boot
-routing can decide (run wizard / boot dashboard / show recovery notice). ``save``
-writes once, atomically, so a crash mid-write can never leave a half-written file
-that later reads as "setup is done".
-
-``load`` also performs the one-time v1→v2 schema migration — the single
-sanctioned exception to this layer being read-only on load (see the category's
-``CLAUDE.md``).
-"""
+"""Load and save the config file."""
 
 import os
 import tomllib
@@ -35,7 +25,7 @@ REQUIRED_SHARED = (
 def load(path: Path) -> tuple[str, Settings | None]:
     """Read the config, returning ``(state, settings)``.
 
-    - ``(ABSENT, None)``  — no file yet; run first-time setup.
+    - ``(ABSENT, None)``  — no file yet.
     - ``(VALID, Settings)`` — parses, known ``schema_version``, all keys present.
       A **v1** file is upgraded to v2 in memory and re-saved (see
       ``_migrate_v1``); any other known-good version is returned as-is.
@@ -64,8 +54,6 @@ def _classify(path: Path, raw: dict) -> tuple[str, Settings | None]:
     if version == SCHEMA_VERSION:
         directories = raw["models"].get("directories")
         if not _is_directory_list(directories):
-            # Missing, empty, non-list, or non-string entries. An empty list is
-            # corrupt on purpose: a config with zero model dirs is meaningless.
             return CORRUPT, None
         return VALID, _settings(raw, tuple(directories))
     return CORRUPT, None  # unknown or future version — never auto-overwritten
@@ -103,12 +91,7 @@ def _shared_keys_present(raw: dict) -> bool:
 
 
 def _is_directory_list(value: object) -> bool:
-    """Whether `value` is a usable v2 `directories` array: non-empty, all strings."""
-    return (
-        isinstance(value, list)
-        and bool(value)
-        and all(isinstance(entry, str) for entry in value)
-    )
+    return isinstance(value, list) and all(isinstance(entry, str) for entry in value)
 
 
 def _settings(raw: dict, directories: tuple[str, ...]) -> Settings:
