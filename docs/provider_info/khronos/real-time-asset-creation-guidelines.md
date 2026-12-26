@@ -701,7 +701,19 @@ problem:
       materials**
     * Use 100,000 or less triangles (very subjective, but part of their
       guidelines)
-    *
+    * Textures should use an aspect ratio with power-of-2 resolutions (does not
+      have to be square, though)
+        * The section covering Textures above has more details
+        * NOT covered in the Textures section...
+            * 2K is recommended for Normal maps due to sensitivity to
+              artifacting on lower resolutions (worse than with Albedo)
+            * Normal maps are also severely sensitive to JPG artifacts; **a 2K
+              JPG would result in the same quality as a 1K PNG**
+                * In other words, use PNGs for normal maps
+
+## [Performance & Optimization](https://docs.google.com/document/d/1EttaYOomLhp7K0g0KIPNiRH7l23hNf6BuNXEQqWw54o/edit?tab=t.93vyt9ce73dr#heading=h.j0j8et77b93n)
+
+* TODO
 
 ## TODO
 
