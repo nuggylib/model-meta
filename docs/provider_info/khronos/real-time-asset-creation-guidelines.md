@@ -779,14 +779,62 @@ some clarity around the limitations stated.
     * **Using mesh instancing has implications on how the mesh can be animated;
       see the Animation section above for more information**
 * Texture optimization
-    * KTX2 and WebP are supported, but require an extension; I am focusing only
-      on PNG and JPEG
+    * ~~KTX2 and WebP are supported, but require an extension; I am focusing only
+      on PNG and JPEG~~
+        * They do require an extension, but it seems Godot already has support
+          for this built in
+        * [Importing images docs](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_images.html)
     * JPEG
         * Small file sizes (in its storage/compressed format)
         * Wide compatibility
         * Fast download
         * Slow load time
         * Uses a lot of memory (when unpacked so the GPU can use it)
+        * **No alpha channel**
+    * PNG
+        * Highest image quality
+        * Wide compatibilty
+        * **Has alpha channel** (transparency)
+        * Slow loading time
+        * Uses a lot of memory
+        * File sizes can be large
+* Non-GPU Texture Optization
+    * Once loaded into the GPU as bitmaps, textures consume VRAM roughly
+      equivalent to thei pixel count for uncompressed formats (JPG, WebP, PNG)
+    * *NOTE: This section label is kind of weird; Khronos mostly has a stub for
+      this information in the guide and it's not clear what is meant by "non-GPU
+      optimization)*
+        * They specifically start talking about GPU usage in this section, which
+          seems to run counter to this section's intent
+        * EDIT: It seems they're talking about JPG, WebP and PNG as "non-GPU
+          optimized textures"; the next section talks about optimized textures,
+          but only discusses KTX, which is the last supported texture file type
+* Mesh Optimization
+    * *NOTE: this is a section in the Khronos guide, but it doesn't give any
+      useful information aside from reducing the face count*
+    * There are notes throughout the guide that can probably be extrapolated
+      into general "mesh optimization" rules - for example:
+        * Consolidating meshes
+        * Dividing meshes (so that culling can hide part of the model
+          when-needed)
+        * Leveraging mesh instancing where appropriate
+        * Adding shape keys for only the attributes you want to animate
+            * Also, only exporting shape keys if your model has animations
+              (otherwise, don't export that data)
+        * Use PBR materials as much as possible (entirely, if you're able - but,
+          you probably won't be able to except in the simplest models)
+            * Generally, texture models entirely in PBR Materials, then add the
+              more "exotic" styling nodes on top and bake the non-PRB Materials
+              down to a texture map
+        * Use PNGs for normal maps
+* GLB
+    * **Khronos unambiguously recommends using `.glb` for the final export
+      files**
+        * Single-file export
+        * Faster loading times
+        * More-efficiently parsed and processed by rendering engines (given its
+          binary nature)
+        * The only drawback is that the model files are not human-readable
 
 ## TODO
 
@@ -800,3 +848,7 @@ These are action items for `model-meta`:
     * This is from Khronos - use it to help evaluate the exported models
 3. [ ] Check what glTF extensions Blender has already built in and if there are
    more that need to be enabled
+4. [ ] Texture image file recommendation tool
+    * Prevent usage of JPGs for Normal Maps
+    * [X] ~~Are KTX and WepB supported texture file formats in Godot?~~
+        * [Yes - see docs](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_images.html)
