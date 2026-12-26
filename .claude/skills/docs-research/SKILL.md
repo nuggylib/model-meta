@@ -34,7 +34,9 @@ researching a topic, explaining or summarizing a source, checking notes for erro
 6. Put `⚠️ SUSPECTED AI-WRITTEN` beside every citation of a suspected source, and give the reason.
    - Word it as a suspicion, unless the source discloses it.
    - Look for a primary source that confirms the claim. If there is none, say the claim is unconfirmed.
-7. Reply in chat. Point out errors in the existing notes by `path:line`, with the suggested correction.
+7. Reply in chat. Point out inaccurate information in the existing notes by `path:line`, and cite the
+   source that contradicts it. NEVER suggest edits, rewrites, or wording; the developer does all the
+   writing.
 
 ## Verification process
 - `git status --short docs/` shows nothing that wasn't there before you started.
