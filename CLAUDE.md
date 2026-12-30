@@ -5,10 +5,17 @@ currently-open modeling scene against them. Blender is the only supported modeli
 is the focus, so the app is not named after Blender.
 
 ## Skills
-* Before writing a new skill, read `.claude/skills/skill-writing/SKILL.md`
+
+ALWAYS invoke the matching skill below with the Skill tool, as its own first step, before doing any
+other work on the request. Reading its `SKILL.md` with `cat` or Read does not count. Then follow its
+steps in order. When asked to write or edit a skill, that ALWAYS means invoking `skill-writing`.
+
+* Before writing a new skill or editing an existing one, read `.claude/skills/skill-writing/SKILL.md`
 * Before creating a new branch, read `.claude/skills/branch-naming/SKILL.md`
 * Before committing changes, read `.claude/skills/committing/SKILL.md`
 * Before running tests locally, read `.claude/skills/running-tests/SKILL.md`
+* Before fixing a ruff formatting or lint error, read `.claude/skills/auto-fixing/SKILL.md`
+* Before helping with documentation in `docs/`, read `.claude/skills/docs-research/SKILL.md`
 
 ## Project Structure
 

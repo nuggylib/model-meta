@@ -21,7 +21,10 @@ storage, and connections to the external apps Model Meta validates against.
   the standard per-platform locations plus `shutil.which("blender")`, deduped,
   first entry best (macOS resolves `Blender.app` to its inner binary, Windows
   globs `Blender Foundation\*`). flatpak/snap wrappers aren't plain executable
-  paths, so they are out of scope. `probe(timeout)` runs `<path> --version` and
+  paths, so they are out of scope. `default_path()` is the first candidate,
+  else the platform's standard path (`/Applications/Blender.app/...` on macOS,
+  `/usr/bin/blender` elsewhere), else `""` on Windows, whose install folder
+  varies. `probe(timeout)` runs `<path> --version` and
   returns a `ProbeResult` (`ProbeOutcome`: OK / NOT_FOUND / NOT_EXE / TIMEOUT /
   UNPARSEABLE, plus the version and a message). It blocks on a subprocess, so
   callers run it in a Textual worker; every failure is a `ProbeResult`, never a
@@ -48,9 +51,11 @@ storage, and connections to the external apps Model Meta validates against.
   message or a closed socket raises `BridgeError`. Pure asyncio streams, so it
   runs on the event loop with no thread.
   - `subscribe_armatures(port, timeout)` yields `OpenFile(path)` (`None` for a
-    never-saved file), then each pushed `Armatures(names)` (pushed on subscribe
-    and after a save/load that changes the list), with `names` `None` for
-    `busy`. It ignores the version.
+    never-saved file), then each pushed `Armatures(armatures)` (pushed on
+    subscribe and after a save/load that changes the list), with `armatures`
+    `None` for `busy`. Each `SceneArmature(name, bones)` lists every
+    `SceneBone(name, parent)`, `parent` `None` for a root bone. It ignores the
+    version.
   - `subscribe_meshes(plan, port, timeout)` yields `OpenFile`, then one
     `MeshReport(meshes, weights, textures, uvs, modifiers, duplicates)` per
     pushed `meshes_revision` (on subscribe and after every save/load). A
@@ -67,8 +72,10 @@ storage, and connections to the external apps Model Meta validates against.
     An older add-on skips the request and leaves its list `None`. A missing or
     unparseable version counts as older. `MeshTextures` lists every
     `TextureImage(name, filepath)` the mesh's Image Texture nodes hold
-    (`filepath` `None` when the image has no file). `MeshUvs` keeps only
-    `has_default_uv_map`; the add-on's face count and UV maps are dropped.
+    (`filepath` `None` when the image has no file). `MeshUvs` keeps
+    `has_uv_map` (the add-on's `uv_maps` is non-empty) and
+    `has_default_uv_map`. The face count and the maps themselves are dropped,
+    and a reply missing either key is skipped like any malformed item.
     `MeshModifiers` lists each Blender modifier type in stack order, repeats
     included. `duplicates` is one sorted name list per same-shape group.
     Only one request is in flight at a time. A newer revision restarts the
@@ -99,14 +106,20 @@ storage, and connections to the external apps Model Meta validates against.
   `create()` re-parse `to_dict()` through `from_dict()` before touching disk, so
   a field set to the wrong type raises instead of being written.
 - `spec.py` — the spec document: `Spec(JsonDocument)` holding `model_type`, an
-  `Armature`, `mesh_roles: dict[str, MeshRole]` and `Modifiers`. `from_dict` carries every
+  `Armature`, `mesh_roles: MeshRolesSpec` and `Modifiers`. `from_dict` carries every
   shape check and error message. `Spec.path_for(specs_dir, model_type)` raises
   `ValueError` unless `naming.validate` passes and the name is already
   normalized.
-  - `MeshRole`: a `None` field was absent and is omitted on write; an empty
-    `material_slots` is omitted too. Keys are written as `mesh_regex`,
-    `vtx_grp`, `count`, `weight`, `texture_maps`, `material_slots`.
-  - `Armature`: absent keys default (`""`, `[]`, `{}`) and are written on save.
+  - `MeshRolesSpec`: role name → a list of `RoleMesh`, one per mesh the role
+    expects. A `RoleMesh` requires only `mesh` (the exact mesh name).
+    `vtx_grp` (the exact vertex group every vertex must be in) and `weight`
+    (the weight every vertex must have there) are `None` until set, so a mesh
+    can join a role before it's configured, and are left out on write while
+    `None`. `material_slots` is optional and left out on write when empty. Keys are written as `mesh`, `vtx_grp`, `weight`,
+    `material_slots`. Errors name the entry, e.g. `mesh_roles.body[0].weight`.
+  - `ArmatureSpec`: absent keys default (`""`, `{}`) and are written on save.
+    `required_bones` maps each expected parent to its exact children and must
+    pass `parenting.problem` on every load and save. `bones` flattens it.
   - `Modifiers`: `required` (a `RequiredModifiers`), `allowed`, `warn` and
     `fail`, all four always written in that order. Lists default to `[]`,
     except `required.skinned_meshes`, which defaults to `["ARMATURE"]` **only
@@ -116,10 +129,11 @@ storage, and connections to the external apps Model Meta validates against.
     `modifiers` are always written.
 
 - `results.py` — `Results(JsonDocument)`, one model's results file:
-  `model_file` (the model's absolute path) and `spec` (the spec's
-  `model_type`), both required strings, then one check result per spec root
-  field, written in this order: `armature` (`True` passed, `False` failed),
-  `mesh_roles` (role name → `MeshRoleResult`) and `modifiers` (a
+  `model_file` (the model's absolute path, a required string) and `spec` (the
+  spec's `model_type`, or `None` when the model isn't linked, omitted on
+  write), then one check result per spec root
+  field, written in this order: `armature` (an `ArmatureResult`),
+  `mesh_roles` (role name → a `RoleMeshResult` list) and `modifiers` (a
   `ModifiersResult`). A `None` check was never run and is omitted on write. A
   present one must be well formed (a `null` is rejected). It is the source of
   truth for the dashboard's icons: a new check is a field here.
@@ -129,27 +143,48 @@ storage, and connections to the external apps Model Meta validates against.
   those meshes' listed maps expect `<name>_<map>.png` instead of
   `<mesh>_<map>.png`. It defaults to `{}`, is omitted while empty, and the
   mesh check never replaces it. Shape checks only: `name` must be a non-empty
-  string.
-  `MeshRoleResult(meshes, checks, modifiers)` is one role's result: the names
-  `mesh_regex` matched, then a `FieldCheck(failures)` per set field, then
-  that role's own `modifiers` (omitted while `None`), written as
-  `{"meshes": [...], "<field>": {"passed", "failures"}, ..., "modifiers":
-  {...}}`. Every key but `meshes` and `modifiers` is a field's check.
+  string. `unlink()` keeps `model_file` and `extra` and drops `spec` and
+  every check. `Results` has no `texture_map_overrides` field yet, so the key
+  is carried in `extra`, and it stays with the model when the spec link is
+  cleared.
+  `ArmatureResult(object_name, exists, missing_bones,
+  missing_parenting_rules)` is written as `{"object_name", "exists",
+  "missing_bones", "missing_parenting_rules"}`, all four always.
+  `missing_parenting_rules` maps an `armature.required_bones` parent key to
+  its listed bones that have another parent in the scene, or, with no
+  armature, to every bone it lists. `passed` is `exists` with both
+  lists empty.
+  `mesh_roles` is a `MeshRolesResult`, an alias for `dict[str,
+  list[RoleMeshResult]]`: each role's list lines up with its spec entries, one
+  `RoleMeshResult` per `RoleMesh`. A `RoleMeshResult` holds `mesh` (the
+  entry's expected name), `exists` (whether the scene has it), then its
+  checks in spec order: `vtx_grp` and `weight` (always run, failing while
+  unset in the spec), `uv_unwrap` (a `UvUnwrapCheck`, `None` unless a material
+  expects the mesh) and `material_slots` (`None` when the entry lists none).
+  Then come that mesh's own `modifiers` and `extra`. It's written as
+  `{"mesh", "exists", "<check>": {"passed", "failures"}, ..., "modifiers":
+  {...}}`, leaving out the `None` ones. `checks` maps each run check's name
+  to it, in spec order.
   `ModifiersResult(required, warn, fail)` is written as `{"required":
   {"skinned_meshes": <check>}, "warn": <check>, "fail": <check>}`.
   `FieldCheck.passed` is derived from `failures` being empty, so it can't
   disagree in memory, and `from_dict` rejects a file where it does.
   `FieldCheck.warning` marks a check whose failures are warnings (`warn`), and
-  is written as `"warning": true` only when set. `FieldCheck.duplicates` lists
-  `texture_maps`' same-shape mesh groups, written only when non-empty, and
-  doesn't affect `passed`. Failures are fact dicts,
+  is written as `"warning": true` only when set. `TextureMapsCheck(FieldCheck)`
+  adds `duplicates`, the role's same-shape mesh groups. It's written only when
+  non-empty and doesn't affect `passed`. `UvUnwrapCheck(FieldCheck)` adds
+  `warnings`, one fact dict per mesh still on a default UV map. It's always
+  written and doesn't affect `passed`. Failures are fact dicts,
   stored as given. Every class's `from_dict(data, where=)` raises
-  `ValueError` naming the dotted path, e.g. `mesh_roles.wheels.count.passed`.
+  `ValueError` naming the dotted path, e.g. `mesh_roles.wheels[0].weight.passed`.
   `checks.mesh_roles.evaluate` and `checks.modifiers.evaluate` build them.
   `Results.path_for(results_dir,
   model_file)` names it `<model stem>-<8-hex sha1 of the path>.json`, so
-  same-named models in different directories get separate files.
-
+  same-named models in different subfolders get separate files. Callers pass
+  the model's namespace folder, `results/<naming.namespace(models_dir)>/`,
+  the same folder name its specs use.
+  `linked_specs(results_dir, models)` maps each model to the spec its results
+  file names, leaving out unlinked models and unreadable files.
 ## Conventions
 - **Every level keeps an `extra` dict** of keys the model doesn't know, written
   back after the known ones. A hand-added or experimental field survives a

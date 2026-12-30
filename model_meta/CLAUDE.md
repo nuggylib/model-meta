@@ -8,34 +8,34 @@ this package sits at the repository root, not under `src/`).
 - `app.py` — `ModelMetaApp` (the Textual `App`) and the `main()` entry point
   used by both the `model-meta` console script and `python -m model_meta`.
   `main(argv=None)` takes injectable args (unit-testable without `subprocess`)
-  and exposes `--version`, `--check`, and `--setup` (re-run the setup wizard);
-  bare invocation still launches the TUI.
+  and exposes `--version` and `--check`; bare invocation launches the TUI.
   `_resource_path()` resolves bundled data files (e.g. `app.tcss`) both frozen
   (`sys._MEIPASS`) and from source — `CSS_PATH` uses it so the packaged binary
   finds its stylesheet.
-  `ModelMetaApp(config_path=..., force_setup=...)`: `on_mount` routes off the
-  config file — **valid** → dashboard, **absent** → first-time setup wizard
-  (`_first_run`, saved only on completion), **corrupt** → dashboard + a
-  non-blocking recovery notice (never auto-overwritten). `force_setup` (the
-  `--setup` flag) layers on top of that routing rather than bypassing it: with
-  no config it *is* the first run (`_first_run`, cancel exits), and with a config
-  it opens the wizard over the dashboard via `_open_setup` (edit mode when valid;
-  a cancel keeps the prior config) — so a cancelled `--setup` never strands a
-  config-less dashboard. The dashboard's `s` key also re-opens via `_open_setup`.
-  `SCREENS` registers the dashboard (the hub) plus the per-section detail
-  screens its cards name as their `target` — `blender-detail`, `specs`,
-  `models`, `godot-detail`, in the dashboard's visual order. Everything there
-  is pushed **by name** and constructed with no arguments; screens receive data
-  by reading app-level state instead.
-  Both `_first_run`/`_open_setup` are `@work(exclusive=True, group="setup")`
-  (one wizard at a time) and run `push_screen_wait` inside the worker; saves go
-  through `_save`, which turns an `OSError` into an error notice instead of
-  crashing the worker. `config_path` is the test/injection seam.
+  `ModelMetaApp(config_path=...)`: `on_mount` always pushes the dashboard. An
+  **absent** config is written by `_create_config` as `Settings` with only
+  `blender_executable` set (`BlenderConnection.default_path()`); a failed write
+  is an error notice and the settings are still used in memory. A **corrupt**
+  config gets a non-blocking `Config unreadable.` notice and is never
+  auto-overwritten.
+  `blender_status: reactive[BlenderStatus | None]` (`None` until the first
+  probe) feeds the footer. `_find_blender(settings)` picks the configured
+  executable when set, else `BlenderConnection.candidates()[0]`; tests stub it
+  in `tests/conftest.py`. `_detect_blender` re-probes whenever `settings`
+  changes. `_check_blender_running` polls `is_running` every
+  `BLENDER_POLL_SECONDS` (5) only while a Blender is detected, skipping a tick
+  while a check is still in flight; the timer pauses on `AppBlur` and checks at
+  once on `AppFocus`. Each probe and poll that finds Blender running also asks
+  the add-on for its version (`blender_bridge.fetch_version`); an unreachable
+  add-on leaves `bridge_version` `None`.
+  `SCREENS` registers only `dashboard`: Textual constructs a `SCREENS` entry
+  with no arguments, so screens that take any are pushed as instances.
+  `config_path` is the test/injection seam.
   The loaded config is held as app-level state — `settings: reactive[Settings |
-  None]` (`None` when absent/corrupt) — rather than discarded at boot. The
-  dashboard reads and `watch`es it; after a successful save the app **reassigns**
-  `self.settings` (never mutates — `Settings` is frozen) so the reactive fires
-  and the dashboard refreshes without a restart.
+  None]` (`None` when corrupt) — rather than discarded at boot. The
+  dashboard reads and `watch`es it. Always **reassign** `self.settings` (never
+  mutate — `Settings` is frozen) so the reactive fires and the dashboard
+  refreshes without a restart.
   `specs_dir` is a read-only property surfacing `paths.specs_dir(config_path)`
   as app-level state. It is derived from the config *path*, not its contents, so
   it resolves even with an absent or corrupt config, and the injected
@@ -67,8 +67,7 @@ normal checkout. Do not commit or hand-edit it.
   stores. No I/O, no Textual, no UI.
 - `tui/` — Textual screens (`tui/screens/`) and the reusable widgets they are
   assembled from (`tui/widgets/`).
-- `config/` — persistence: the on-disk config first-time setup writes and every
-  launch reads (`Settings`, path resolution, atomic load/save). No Textual, no I/O
+- `config/` — persistence: the on-disk config every launch reads (`Settings`, path resolution, atomic load/save). No Textual, no I/O
   beyond the config file.
 - `diagnostics/` — build/launch self-tests (`run_headless_check`, the `--check`
   smoke gate). Release-pipeline concerns kept out of `app.py`.

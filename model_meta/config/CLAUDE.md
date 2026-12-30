@@ -1,11 +1,11 @@
 # model_meta/config/
 
-The app's persistence layer — the on-disk config that first-time setup writes and
-every later launch reads. This is the first persistence category in the project.
+The app's persistence layer — the on-disk config every launch reads. This is the first persistence category in the project.
 
 ## Files
 - `settings.py` — the `Settings` frozen dataclass (the captured anchors plus the
-  recorded Blender version) and `SCHEMA_VERSION`, the migration anchor written on
+  recorded Blender version; every field but `blender_executable` defaults to
+  empty) and `SCHEMA_VERSION`, the migration anchor written on
   every save. `models_directories` is a **tuple** (not a list): the dataclass is
   frozen, and a mutable field would undercut that. `to_toml_dict` converts it to
   a list so `tomli_w` writes a TOML array. The `blender` and `godot` properties
@@ -26,13 +26,13 @@ every later launch reads. This is the first persistence category in the project.
   config dir to `model-meta` (config + `specs/` move together). Called once at
   boot from `app.main()` (never `--check`, never inside `load`). Skipped under
   `$MODEL_META_CONFIG`, never merges or overwrites an existing `model-meta` dir,
-  and swallows `OSError` so a failed move just falls back to first-run setup.
+  and swallows `OSError` so a failed move just leaves the config absent.
 
 ## Schema versions
 - **v1** — `[models] directory`: exactly one source-models path.
-- **v2** (current) — `[models] directories`: a non-empty array of them. A missing,
-  empty, non-list, or non-string-entry `directories` is `CORRUPT` — a config with
-  zero model directories is meaningless, so it is not quietly tolerated.
+- **v2** (current) — `[models] directories`: an array of them. Empty is valid
+  (the first-launch default); a missing, non-list, or non-string-entry
+  `directories` is `CORRUPT`.
 
 `load` accepts both. A **v1** file is upgraded in memory (its single directory
 wrapped in a one-item tuple) and re-saved as v2, so existing users gain
@@ -55,10 +55,9 @@ backup. Do not add further writes to `load`.
 ## Conventions
 - **No Textual, no subprocess, no filesystem walking here.** This category produces
   and persists plain data; UI and I/O live in their own categories (`tui/`,
-  `core/`). The wizard screen calls into this package, not vice versa.
-- **Never auto-overwrite a CORRUPT config** — surface it and let the user choose to
-  re-run setup (which overwrites deliberately).
+  `core/`). Screens call into this package, not vice versa.
+- **Never auto-overwrite a CORRUPT config** — surface it and let the user decide.
 - **Write-once-atomic only.** Never write the config incrementally; a half-written
-  file that parses would read as "setup done" and boot the app broken.
+  file that parses would boot the app broken.
 - Stored paths are already-normalized absolute strings; normalization happens at
   capture time, not in this package.

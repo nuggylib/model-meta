@@ -1,248 +1,464 @@
-"""The dashboard screen — the app's landing view and navigation hub.
-
-Displays four sections — **Blender → Specs → Models → Godot**. The three
-configured anchors each carry a lightweight live existence/validity marker so
-the user can tell at a glance whether a saved path has since moved or been
-deleted; Specs is config-free — its location is a path convention, not an
-anchor — so it renders a muted live spec count with no marker.
-
-**Navigation:** each section is a focusable `SectionCard`. `↑`/`↓` (and `j`/`k`)
-step through them, `enter` opens the focused section's detail screen. The cards
-are the screen's only focus stops, so the arrow keys never land somewhere
-unexpected — see `SectionCard` for how that invariant is held.
-
-**Layering:** the screen holds no config of its own — it reads `self.app.settings`
-(app-level state) and never touches TOML or spawns a subprocess. Cheap file stats
-(`is_dir` / `AppConnection.state`) run inline; the one job that walks the filesystem —
-counting Godot projects — is delegated to `GodotConnection` inside a Textual
-`@work` worker (via `asyncio.to_thread`), exactly as the setup wizard does, so the
-event loop never blocks.
-"""
-
 from __future__ import annotations
 
 import asyncio
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from rich.markup import escape
-from textual import work
+from textual import on, work
 from textual.app import ComposeResult
-from textual.containers import Vertical
+from textual.binding import Binding
+from textual.containers import HorizontalGroup, Vertical, VerticalGroup
+from textual.content import Content
 from textual.css.query import NoMatches
-from textual.screen import Screen
-from textual.widgets import Footer, Header, Static
+from textual.widgets import (
+    Button,
+    Collapsible,
+    Input,
+    Link,
+    OptionList,
+    Static,
+    TabbedContent,
+)
 
 from model_meta.core.app_connection import PathState
+from model_meta.core.results import Results, linked_specs
+from model_meta.core.spec import Spec
+from model_meta.models import discovery
+from model_meta.specs import naming
 from model_meta.specs import store as specs_store
-from model_meta.tui.bindings import MOVE
-from model_meta.tui.screens.specs import plural_specs
+from model_meta.specs.store import SpecState
+from model_meta.tui.screens.confirm_modal import ConfirmModal
+from model_meta.tui.screens.delete_spec_modal import clear_links, confirm_delete_spec
+from model_meta.tui.screens.link_spec_modal import LinkSpecModal
+from model_meta.tui.screens.model_report import ModelReportScreen
+from model_meta.tui.screens.spec_screen import SpecScreen
+from model_meta.tui.templates.layout import Layout
+from model_meta.tui.theme import MODEL_META
+from model_meta.tui.widgets.labeled_field import LabeledField
+from model_meta.tui.widgets.option_list_container import (
+    ListTab,
+    OptionListContainer,
+    OptionsListContainerConfig,
+)
 from model_meta.tui.widgets.section_card import SectionCard
+from model_meta.tui.widgets.split_row_option_list import ListEntry, ListOption
 
 if TYPE_CHECKING:
     from model_meta.app import ModelMetaApp
     from model_meta.config.settings import Settings
 
-_FOUND = "[green]✓ found[/]"
-_MISSING = "[red]✗ not found[/]"
+
+_RELINK_REVERSIBLE = (
+    "This operation is reversible for this model. You can re-link your model file to"
+    " the same spec and the results will be regenerated exactly the same."
+)
 
 
-class DashboardScreen(Screen):
-    """The landing view: the configured anchors plus live validity markers.
+def _clear_link_details() -> Static:
+    return Static(Content.from_markup("[$accent]$text[/]", text=_RELINK_REVERSIBLE))
 
-    Reads `self.app.settings` and re-renders whenever it changes (an edit via `s`
-    reassigns it). When there is no valid config (`settings is None`) it shows a
-    "run setup" prompt in place of the config-derived sections — but the Specs
-    card reads no settings, so it renders there too and the navigation keys act
-    on exactly that one card.
 
-    The Specs count is refreshed on `ScreenResume` as well as on compose: a spec
-    created on the Specs page lands while this screen is suspended, and a pop
-    does not recompose.
+def _new_spec_hint(namespace: str) -> Content:
+    return Content.from_markup(
+        "To add a new spec to the namespace [b $primary]$namespace[/], enter a name for the spec, then click 'Add'.",
+        namespace=namespace,
+    )
 
-    Future: live validation results driven by a Blender-polling worker, filling
-    in the detail screens the sections already open.
-    """
 
+class DashboardScreen(Layout):
     BINDINGS = [
-        ("s", "app.open_setup", "Setup"),
-        *MOVE,
+        Binding("x", "clear_link", "Clear link"),
+        Binding("d", "delete_spec", "Delete spec"),
     ]
 
-    def compose(self) -> ComposeResult:
-        yield Header()
+    def __init__(self):
+        super().__init__(page_title="Dashboard")
+        self.description = (
+            f"Welcome to {MODEL_META}! This is a tool intended to serve as an in-depth checklist for 3D modelers"
+            " to use when preparing an asset for export into Godot. It's especially useful for games with assets"
+            " that use repeating parts."
+        )
+        # (total, linked) per models-directory tab index.
+        self._model_counts: dict[int, tuple[int, int]] = {}
+        self._linked_models: set[Path] = set()
+
+    def compose_heading(self):
+        with Collapsible(collapsed=True, title="ACTIVE DEVELOPMENT NOTICE (click me)"):
+            yield Static(
+                Content.from_markup(
+                    "[$secondary]model-meta is undergoing active development and is subject to change. This tool is being developed"
+                    " in parallel with an internal independent game project and is being developed with opinions that are necessary"
+                    " and useful for our needs. We hope the choices we've made are generic enough for most 3D modelers to adopt"
+                    " to their own flow, but we're aware that we're only one shop. We truly appreciate our users and understand"
+                    " that everyone has different needs. If you find there is a shortcoming of some kind within model-meta, please"
+                    " open an issue or propose a change. We are open to collaboration![/]"
+                )
+            )
+            yield Link(
+                text="Report a bug",
+                url="https://github.com/nuggylib/model-meta/issues/new?labels=bug",
+                tooltip="Click to report a bug",
+            )
+            yield Link(
+                text="Request a feature",
+                url="https://github.com/nuggylib/model-meta/issues/new?labels=enhancement",
+                tooltip="Click to request a feature",
+            )
+
+    def compose_body(self) -> ComposeResult:
         settings = cast("ModelMetaApp", self.app).settings
         if settings is None:
-            yield Static(
-                "Setup incomplete or unreadable — press 's' to run setup.",
-                id="setup-prompt",
-            )
+            yield Static("Config unreadable.", id="setup-prompt")
             yield Vertical(self._specs_section(), id="config-panel")
         else:
-            yield Vertical(
-                self._blender_section(settings),
-                self._specs_section(),
-                self._models_section(settings),
-                self._godot_section(settings),
-                id="config-panel",
-            )
-        yield Footer()
+            with Vertical(id="config-panel"):
+                yield self._models_section(settings)
+                yield self._specs_section(settings)
+                if not settings.models_directories:
+                    return  # a new spec needs a directory's namespace
+                with VerticalGroup():
+                    yield Static(
+                        _new_spec_hint(Path(settings.models_directories[0]).name),
+                        id="new-spec-hint",
+                        classes="gap-below",
+                    )
+                    with HorizontalGroup():
+                        yield Button(
+                            "Add", id="add-spec", disabled=True, classes="field-label"
+                        )
+                        yield Input(
+                            placeholder="New spec name", id="new-spec-name-input"
+                        )
 
     def on_mount(self) -> None:
-        # Kick off the (filesystem-walking) Godot count once the sections exist,
-        # and re-render + re-scan whenever the app's config is reassigned. `init`
-        # is off so this doesn't fire redundantly against the value compose already
-        # read.
         self._scan_godot()
+        self._scan_models()
         self._focus_section()
         self.watch(self.app, "settings", self._on_settings_changed, init=False)
 
     def on_screen_resume(self) -> None:
-        """Refresh the spec count — a spec created on the Specs page lands while
-        this screen is suspended, and a pop does not recompose.
-
-        Targeted at `#specs-value` only: a full `recompose` would re-trigger the
-        Godot filesystem scan on every `escape`.
-        """
-        self._update_specs_count()
+        # A screen or modal above may have deleted a spec or cleared links.
+        try:
+            self._refresh_specs()
+        except NoMatches:
+            return
+        self._scan_models()
 
     async def _on_settings_changed(self, _settings: Settings | None) -> None:
-        # `recompose` destroys every widget, the focused card included, so note
-        # which section held focus and hand it back afterwards — otherwise saving
-        # an edit silently moves the user's highlight.
         focused = self.focused
         previous = focused.id if isinstance(focused, SectionCard) else None
         await self.recompose()
         self._focus_section(previous)
         self._scan_godot()
-
-    # -- navigation --------------------------------------------------------
+        self._scan_models()
 
     def on_section_card_opened(self, message: SectionCard.Opened) -> None:
-        """A card was activated — push the detail screen it stands for.
-
-        Navigation is the hub's job, not the card's; the card only names its
-        target. Screens are pushed by name, per the `SCREENS` convention.
-        """
         self.app.push_screen(message.target)
 
     def _focus_section(self, section_id: str | None = None) -> None:
-        """Focus `section_id`, falling back to the first section.
-
-        The fallback covers both the initial mount and a recompose that dropped
-        the previously focused section (a config edit can remove one).
-        """
         cards = list(self.query(SectionCard))
         if not cards:
             return
         target = next((card for card in cards if card.id == section_id), cards[0])
         target.focus()
 
-    # -- sections ----------------------------------------------------------
+    def _specs_dir(self, models_dir: str) -> Path:
+        return cast("ModelMetaApp", self.app).specs_dir / naming.namespace(models_dir)
 
-    def _blender_section(self, settings: Settings) -> SectionCard:
-        state = settings.blender.state()
-        if state is PathState.OK:
-            marker = "[green]✓ executable[/]"
-        elif state is PathState.INVALID:
-            marker = "[yellow]⚠ present, not executable[/]"
-        else:
-            marker = _MISSING
-        version = settings.blender_version or "unknown version"
-        return SectionCard(
-            Static("Blender", classes="section-title"),
-            Static(
-                f"{escape(settings.blender_executable)}  {marker}",
-                id="blender-value",
-                classes="config-value",
+    def _results_dir(self, models_dir: str) -> Path:
+        app = cast("ModelMetaApp", self.app)
+        return app.results_dir / naming.namespace(models_dir)
+
+    def _active_directory(self, list_id: str) -> str | None:
+        """Raises `NoMatches` once unmounted."""
+        settings = cast("ModelMetaApp", self.app).settings
+        if settings is None or not settings.models_directories:
+            return None  # only the placeholder tab is showing
+        idx = self.query_one(f"#{list_id}", OptionListContainer).active_index
+        return settings.models_directories[idx]
+
+    def _spec_entries(self, models_dir: str) -> list[ListEntry]:
+        specs = specs_store.list_specs(self._specs_dir(models_dir))
+        return [ListOption(spec.model_type, str(spec.path)) for spec in specs]
+
+    def _refresh_specs(self) -> None:
+        """Raises `NoMatches` once unmounted."""
+        settings = cast("ModelMetaApp", self.app).settings
+        container = self.query_one("#specs-list", OptionListContainer)
+        for idx, directory in enumerate(
+            settings.models_directories if settings else ()
+        ):
+            container.set_entries(idx, self._spec_entries(directory))
+
+    def _specs_section(self, settings: Settings | None = None) -> OptionListContainer:
+        directories = settings.models_directories if settings else ()
+        tabs = [ListTab(Path(dir).name, self._spec_entries(dir)) for dir in directories]
+        container = OptionListContainer(
+            tabs,
+            config=OptionsListContainerConfig(
+                label="Specs",
+                description="The list of specifications ('specs') that you've created for your model files. You can either create a"
+                " spec manually, or select a model file that is not yet associated with a spec; you will be prompted to "
+                " create one any time you attempt to evaluate a model file that has not been linked to a spec.",
+                highlight_last=False,
+                delimiter=None,
             ),
-            Static(f"Recorded version: {escape(version)}", classes="config-detail"),
-            target="blender-detail",
-            id="section-blender",
-            classes="section",
         )
+        container.id = "specs-list"
+        return container
 
-    def _specs_section(self) -> SectionCard:
-        # No `settings` argument and no ✓/✗ marker: the specs location is a path
-        # convention, not a configured anchor, so there is nothing to validate.
-        return SectionCard(
-            Static("Specs", classes="section-title"),
-            Static(self._specs_count(), id="specs-value", classes="config-detail"),
-            target="specs",
-            id="section-specs",
-            classes="section",
+    def _models_section(self, settings: Settings) -> OptionListContainer:
+        tabs = [ListTab(Path(dir).name, ()) for dir in settings.models_directories]
+        container = OptionListContainer(
+            tabs,
+            details=(
+                LabeledField("Total Models", Content("—"), val_id="total-models"),
+                LabeledField("Linked Models", Content("—"), val_id="linked-models"),
+            ),
+            config=OptionsListContainerConfig(
+                label="Model Directories",
+                description="Your model directories, separated by tab. Each tab contains the full list of .blend files that were"
+                " detected. To evaluate a model file, select one from the list. If a model does not have an associated"
+                " spec file, yet, you will be prompted to create one.",
+                highlight_last=True,
+                delimiter="/",
+                empty_text="Add a model directory",
+            ),
         )
+        container.id = "models-list"
+        return container
 
-    def _specs_count(self) -> str:
-        """`No specs yet` / `N specs`.
+    @work(exclusive=True, group="models-scan")
+    async def _scan_models(self) -> None:
+        app = cast("ModelMetaApp", self.app)
+        settings = app.settings
+        if settings is None:
+            return
+        self._model_counts = {}
+        self._linked_models = set()
+        for idx, directory in enumerate(settings.models_directories):
+            path = Path(directory).expanduser()
+            if not path.is_dir():
+                continue
+            try:
+                found = await asyncio.to_thread(discovery.find_blend_files, path)
+                specs = await asyncio.to_thread(
+                    linked_specs, self._results_dir(directory), found
+                )
+            except OSError:
+                continue
+            entries = [
+                ListOption(
+                    discovery.relative_label(model, path), str(model), specs.get(model)
+                )
+                for model in found
+            ]
+            self._model_counts[idx] = (len(found), len(specs))
+            self._linked_models.update(specs)
+            try:
+                self.query_one("#models-list", OptionListContainer).set_entries(
+                    idx, entries
+                )
+                self._show_model_counts()
+            except NoMatches:
+                return  # recomposed away before the scan returned
 
-        A single-directory glob with no parsing — the same class of work as the
-        `is_dir()` the other cards do inline, so it needs no worker.
-        """
-        count = specs_store.count(cast("ModelMetaApp", self.app).specs_dir)
-        if not count:
-            return "No specs yet — open to create one."
-        return plural_specs(count)
-
-    def _update_specs_count(self) -> None:
+    @on(TabbedContent.TabActivated, "#models-list TabbedContent")
+    def _on_models_tab_activated(self) -> None:
         try:
-            self.query_one("#specs-value", Static).update(self._specs_count())
+            self._show_model_counts()
         except NoMatches:
-            return  # recomposed away
+            return
 
-    def _models_section(self, settings: Settings) -> SectionCard:
-        # One row per configured location, in stored order (the order the user
-        # added them in the wizard). The schema and the wizard both enforce at
-        # least one, so there is no empty-list state to render.
-        rows = [
-            Static(
-                f"{escape(directory)}  "
-                f"{_FOUND if Path(directory).expanduser().is_dir() else _MISSING}",
-                classes="config-value models-value",
+    def _show_model_counts(self) -> None:
+        """Raises `NoMatches` once unmounted."""
+        idx = self.query_one("#models-list", OptionListContainer).active_index
+        total, linked = (
+            (str(count) for count in self._model_counts[idx])
+            if idx in self._model_counts
+            else ("—", "—")
+        )
+        self.query_one("#total-models", Static).update(
+            Content.from_markup("[$primary]$total[/]", total=total)
+        )
+        self.query_one("#linked-models", Static).update(
+            Content.from_markup("[$secondary]$linked[/]", linked=linked)
+        )
+
+    @on(TabbedContent.TabActivated, "#specs-list TabbedContent")
+    def _on_specs_tab_activated(self) -> None:
+        directory = self._active_directory("specs-list")
+        if directory is None:
+            return
+        self.query_one("#new-spec-hint", Static).update(
+            _new_spec_hint(Path(directory).name)
+        )
+
+    @on(Input.Changed, "#new-spec-name-input")
+    def _on_new_spec_name_changed(self, event: Input.Changed) -> None:
+        self.query_one("#add-spec", Button).disabled = not event.value.strip()
+
+    @on(Button.Pressed, "#add-spec")
+    def _on_add_spec(self) -> None:
+        name_input = self.query_one("#new-spec-name-input", Input)
+        if error := naming.validate(name_input.value):
+            self.notify(error, severity="error")
+            return
+        directory = self._active_directory("specs-list")
+        if directory is None:
+            return
+        model_type = naming.normalize(name_input.value)
+        try:
+            specs_store.create(self._specs_dir(directory), model_type)
+        except FileExistsError:
+            self.notify(
+                f"A spec named '{model_type}' already exists.", severity="error"
             )
-            for directory in settings.models_directories
-        ]
-        return SectionCard(
-            Static("Models", classes="section-title"),
-            *rows,
-            target="models",
-            id="section-models",
-            classes="section",
-        )
+            return
+        except OSError as error:
+            self.notify(
+                f"Couldn't create spec: {error.strerror or error}", severity="error"
+            )
+            return
+        name_input.value = ""
+        self._refresh_specs()
 
-    def _godot_section(self, settings: Settings) -> SectionCard:
-        found = settings.godot.state() is PathState.OK
-        # The count is filled in by `_scan_godot` (it walks the fs); until then show
-        # a placeholder, or a dash when the root is missing and there is nothing to
-        # scan.
-        count = "Scanning…" if found else "—"
-        return SectionCard(
-            Static("Godot", classes="section-title"),
-            Static(
-                f"{escape(settings.godot_projects_root)}  "
-                f"{_FOUND if found else _MISSING}",
-                id="godot-value",
-                classes="config-value",
-            ),
-            Static(count, id="godot-count", classes="config-detail"),
-            target="godot-detail",
-            id="section-godot",
-            classes="section",
-        )
+    @on(OptionList.OptionSelected, "#models-list OptionList")
+    def _on_model_selected(self, event: OptionList.OptionSelected) -> None:
+        directory = self._active_directory("models-list")
+        if event.option_id is not None and directory is not None:
+            self._open_model(Path(event.option_id), directory)
 
-    # -- workers -----------------------------------------------------------
+    @on(OptionList.OptionSelected, "#specs-list OptionList")
+    def _on_spec_selected(self, event: OptionList.OptionSelected) -> None:
+        directory = self._active_directory("specs-list")
+        if event.option_id is not None and directory is not None:
+            self.app.push_screen(
+                SpecScreen(Path(event.option_id), Path(directory).expanduser())
+            )
+
+    @on(OptionList.OptionHighlighted, "#models-list OptionList")
+    @on(OptionList.OptionHighlighted, "#specs-list OptionList")
+    def _on_row_highlighted(self) -> None:
+        self.refresh_bindings()
+
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool:
+        if action == "clear_link":
+            return self._focused_path("models-list") in self._linked_models
+        if action == "delete_spec":
+            return self._focused_path("specs-list") is not None
+        return super().check_action(action, parameters)
+
+    def action_clear_link(self) -> None:
+        model = self._focused_path("models-list")
+        directory = self._active_directory("models-list")
+        if model is not None and directory is not None:
+            self._confirm_clear_link(model, directory)
+
+    def action_delete_spec(self) -> None:
+        spec = self._focused_path("specs-list")
+        if spec is not None:
+            self._confirm_delete_spec(spec)
+
+    @work(exclusive=True, group="delete-spec")
+    async def _confirm_delete_spec(self, spec: Path) -> None:
+        app = cast("ModelMetaApp", self.app)
+        try:
+            directory = self._active_directory("specs-list")
+        except NoMatches:
+            return
+        if directory is None:
+            return
+        models_dir = Path(directory).expanduser()
+        results_dir = self._results_dir(directory)
+        if not await confirm_delete_spec(app, spec, results_dir, models_dir):
+            return
+        try:
+            self._refresh_specs()
+        except NoMatches:
+            return  # recomposed away while the modal was up
+
+    @work(exclusive=True, group="clear-link")
+    async def _confirm_clear_link(self, model: Path, models_dir: str) -> None:
+        app = cast("ModelMetaApp", self.app)
+        results_path = Results.path_for(self._results_dir(models_dir), model)
+        try:
+            Results.load(results_path)
+        except (OSError, ValueError):
+            self.notify(
+                f"The results file for {model.name} can't be read.", severity="error"
+            )
+            return
+        question = Content.from_markup(
+            "[b]Clear spec for [$primary]$model[/]?[/b]", model=model.name
+        )
+        confirmed = await app.push_screen_wait(
+            ConfirmModal(question, details=(_clear_link_details(),))
+        )
+        if confirmed:
+            clear_links(app, (results_path,))
+            self._scan_models()
+
+    def _focused_path(self, list_id: str) -> Path | None:
+        focused = self.focused
+        if not isinstance(focused, OptionList) or focused.highlighted is None:
+            return None
+        if focused not in self.query(f"#{list_id} OptionList"):
+            return None
+        option_id = focused.get_option_at_index(focused.highlighted).id
+        return Path(option_id) if option_id is not None else None
+
+    @work(exclusive=True, group="open-model")
+    async def _open_model(self, model: Path, models_dir: str) -> None:
+        """Open the model's dashboard, linking it to a spec first if it has no results."""
+        app = cast("ModelMetaApp", self.app)
+        specs_dir = self._specs_dir(models_dir)
+        results_path = Results.path_for(self._results_dir(models_dir), model)
+        try:
+            spec = Results.load(results_path).spec
+            exists = True
+        except FileNotFoundError:
+            spec = None
+            exists = False
+        except (OSError, ValueError):
+            self.notify(
+                f"The results file for {model.name} can't be read.", severity="error"
+            )
+            return
+        if spec is None:
+            entries = await asyncio.to_thread(specs_store.list_specs, specs_dir)
+            names = [
+                entry.model_type for entry in entries if entry.state is SpecState.OK
+            ]
+            spec = await app.push_screen_wait(LinkSpecModal(model.name, names))
+            if spec is None:
+                return
+            try:
+                if exists:
+                    results = Results.load(results_path)
+                    results.spec = spec
+                    results.save()
+                else:
+                    Results(
+                        model_file=str(model), spec=spec, path=results_path
+                    ).create()
+            except (OSError, ValueError) as error:
+                self.notify(
+                    f"Couldn't save {results_path.name}: {error}", severity="error"
+                )
+                return
+        try:
+            spec_path = Spec.path_for(specs_dir, spec)
+        except ValueError:
+            self.notify(f"{results_path.name} names an invalid spec.", severity="error")
+            return
+        app.push_screen(ModelReportScreen(model, spec_path, results_path))
 
     @work(exclusive=True, group="godot-scan")
     async def _scan_godot(self) -> None:
-        """Count Godot projects under the configured root, off the event loop.
-
-        The scan walks the filesystem, so it runs in a thread (like the wizard's).
-        A missing root needs no scan (the inline marker already says so); zero
-        projects is a valid `0`, and any failure degrades to "count unavailable"
-        rather than crashing the screen.
-        """
         settings = cast("ModelMetaApp", self.app).settings
-        if settings is None:
+        # A blank root is Path(""), the cwd, which would scan as a real directory.
+        if settings is None or not settings.godot_projects_root:
             return
         godot = settings.godot
         if godot.state() is not PathState.OK:
